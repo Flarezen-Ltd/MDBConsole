@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod config;
 pub mod databases;
+pub mod firewall;
 pub mod jobs;
 pub mod mariadb;
 pub mod metrics;
@@ -58,6 +59,14 @@ pub fn router(state: AppState) -> Router {
         .route("/users", get(users::list).post(users::create))
         .route("/users/{user}/{host}", post(users::update).delete(users::drop))
         .route("/users/{user}/{host}/grants", get(users::grants))
+        .route("/firewall", get(firewall::status))
+        .route("/firewall/rules", post(firewall::add))
+        .route("/firewall/rules/delete", post(firewall::delete))
+        .route("/firewall/enabled", post(firewall::set_enabled))
+        .route("/firewall/default", post(firewall::set_default))
+        .route("/firewall/confirm", post(firewall::confirm))
+        .route("/firewall/rollback", post(firewall::rollback))
+        .route("/firewall/mariadb", get(firewall::mariadb_access))
         .route("/metrics", get(metrics::history))
         .route("/metrics/latest", get(metrics::latest));
 

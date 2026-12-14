@@ -328,3 +328,44 @@ export interface Account {
   grants: Grant[];
   other_grants: string[];
 }
+
+export type FwAction = "allow" | "deny" | "reject" | "limit";
+export type FwProto = "tcp" | "udp" | "any";
+
+export interface FwRule {
+  id: string;
+  action: FwAction;
+  proto: FwProto;
+  port: string | null;
+  source: string | null;
+  comment: string | null;
+  service: string | null;
+  v4: boolean;
+  v6: boolean;
+  protects: string | null;
+}
+
+export interface FwStatus {
+  backend: "ufw" | "firewalld";
+  installed: boolean;
+  enabled: boolean;
+  default_incoming_allow: boolean;
+  zone: string | null;
+  rules_with_ids: FwRule[];
+  protected: { port: number; label: string }[];
+  pending: { token: string; description: string; seconds_left: number } | null;
+  client_ip: string | null;
+}
+
+export interface FwChange {
+  needs_confirmation: boolean;
+  token: string | null;
+  seconds: number;
+}
+
+export interface FwMariaDb {
+  port: number;
+  open_to_anyone: boolean;
+  rules: FwRule[];
+  hosts: { user: string; host: string; cidr: string | null; allowed: boolean }[];
+}

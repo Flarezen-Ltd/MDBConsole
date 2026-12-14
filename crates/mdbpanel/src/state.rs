@@ -1,5 +1,6 @@
 use crate::auth::LoginLimiter;
 use crate::config::Config;
+use crate::firewall::Firewall;
 use crate::jobs::JobManager;
 use crate::mariadb::MariaDb;
 use crate::osinfo::OsInfo;
@@ -14,4 +15,5 @@ pub struct AppState {
     pub os: Arc<OsInfo>,
     pub limiter: Arc<LoginLimiter>,
     pub mariadb: MariaDb,
+    pub firewall: Firewall,
 }

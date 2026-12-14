@@ -3,6 +3,7 @@ mod auth;
 mod config;
 mod db;
 mod error;
+mod firewall;
 mod jobs;
 mod mariadb;
 mod metrics;
@@ -148,7 +149,10 @@ async fn serve(cfg: Config) -> Result<()> {
         tracing::warn!("Unsupported OS '{}' — some features may not work", os.pretty_name);
     }
     let os = Arc::new(os);
+    let fw = firewall::Firewall::new(firewall::drivers::Backend::for_os(os.family), db.clone(), cfg.port);
+    fw.recover().await;
     let state = state::AppState {
+        firewall: fw,
         mariadb: mariadb::MariaDb::new(&cfg, os.clone()),
         cfg: Arc::new(cfg.clone()),
         db,
