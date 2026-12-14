@@ -89,6 +89,9 @@ pub fn router(state: AppState) -> Router {
         .route("/backups/history/{id}", axum::routing::delete(backups::delete_backup))
         .route("/backups/history/{id}/verify", post(backups::verify))
         .route("/backups/binlogs", get(backups::binlogs))
+        .route("/restore/scan", post(backups::restore_scan))
+        .route("/restore/catalog", post(backups::restore_catalog))
+        .route("/restore/start", post(backups::restore_start))
         .route("/metrics", get(metrics::history))
         .route("/metrics/latest", get(metrics::latest));
 

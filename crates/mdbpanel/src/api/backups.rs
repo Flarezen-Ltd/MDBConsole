@@ -211,7 +211,7 @@ pub async fn binlogs(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json
         sqlx::query_as(
             "SELECT destination_id, COUNT(*) AS files, COALESCE(SUM(size_bytes),0) AS size_bytes, MIN(COALESCE(start_ts, end_ts)) AS first_ts,
                     MAX(end_ts) AS last_ts, MAX(uploaded_at) AS last_upload
-             FROM binlog_uploads GROUP BY destination_id",
+             FROM binlog_uploads WHERE pruned = 0 GROUP BY destination_id",
         )
         .fetch_all(&st.db)
         .await?,
@@ -227,5 +227,68 @@ pub async fn verify(State(st): State<AppState>, u: AuthUser, ClientIp(ip): Clien
         .await
         .map_err(|e| ApiError::conflict(e.to_string()))?;
     audit(&st.db, Some(u.id), Some(&ip.to_string()), "backup.verify", Some(&id)).await;
+    Ok(Json(json!({ "job_id": job })))
+}
+
+// ------------------------------------------------------------ restore
+
+#[derive(Deserialize)]
+pub struct ScanReq {
+    destination_id: i64,
+}
+
+pub async fn restore_scan(State(st): State<AppState>, _u: AuthUser, Json(req): Json<ScanReq>) -> ApiResult<Json<Vec<crate::backup::restore::ServerInfo>>> {
+    Ok(Json(st.backups.scan(req.destination_id).await.map_err(bad)?))
+}
+
+#[derive(Deserialize)]
+pub struct CatalogReq {
+    destination_id: i64,
+    server_id: String,
+    /// Recovery key; omit to use the key configured on this panel.
+    #[serde(default)]
+    key: Option<String>,
+}
+
+pub async fn restore_catalog(State(st): State<AppState>, _u: AuthUser, Json(req): Json<CatalogReq>) -> ApiResult<Json<crate::backup::restore::Catalog>> {
+    let id = st.backups.resolve_identity(req.key.as_deref()).await.map_err(bad)?;
+    Ok(Json(st.backups.catalog(req.destination_id, &req.server_id, &id).await.map_err(bad)?))
+}
+
+#[derive(Deserialize)]
+pub struct StartRestoreReq {
+    #[serde(flatten)]
+    restore: crate::backup::restore::RestoreRequest,
+    #[serde(default)]
+    key: Option<String>,
+    /// Must be "restore".
+    confirm: String,
+}
+
+pub async fn restore_start(State(st): State<AppState>, u: AuthUser, ClientIp(ip): ClientIp, Json(req): Json<StartRestoreReq>) -> ApiResult<Json<Value>> {
+    if req.confirm != "restore" {
+        return Err(ApiError::bad_request("Type restore to confirm"));
+    }
+    let identity = st.backups.resolve_identity(req.key.as_deref()).await.map_err(bad)?;
+    // Refuse to restore over a running install/uninstall.
+    if let Some(j) = st.jobs.running_of_kind(crate::mariadb::JOB_KIND).await? {
+        return Err(ApiError::conflict(format!("A MariaDB job is running ({j})")));
+    }
+    let b = st.backups.clone();
+    let r = req.restore.clone();
+    let title = format!("Restore backup {}{}", r.backup_id, if r.pitr_target.is_some() { " (point in time)" } else { "" });
+    let job = st
+        .jobs
+        .spawn("restore", &title, true, move |ctx| async move { b.restore(ctx, r, identity).await })
+        .await
+        .map_err(|e| ApiError::conflict(e.to_string()))?;
+    audit(
+        &st.db,
+        Some(u.id),
+        Some(&ip.to_string()),
+        "backup.restore_start",
+        Some(&format!("{} server {} pitr {:?} dbs {:?}", req.restore.backup_id, req.restore.server_id, req.restore.pitr_target, req.restore.databases)),
+    )
+    .await;
     Ok(Json(json!({ "job_id": job })))
 }

@@ -430,3 +430,43 @@ export interface BinlogSummary {
   last_ts: number | null;
   last_upload: number | null;
 }
+
+export interface RestoreServer {
+  server_id: string;
+  hostname: string;
+  key_id: string;
+  updated_at: number;
+  this_server: boolean;
+}
+
+export interface ManifestObject {
+  key: string;
+  role: "mbstream" | "database" | "users";
+  database?: string;
+  raw_bytes: number;
+  stored_bytes: number;
+  sha256: string;
+}
+
+export interface Manifest {
+  id: string;
+  kind: BackupKind;
+  server_id: string;
+  hostname: string;
+  mariadb_version: string;
+  key_id: string;
+  started_at: number;
+  finished_at: number;
+  databases: string[];
+  binlog: { file: string; position: number; gtid: string } | null;
+  objects: ManifestObject[];
+}
+
+export interface RestoreCatalog {
+  server: RestoreServer;
+  key_matches: boolean;
+  backups: Manifest[];
+  binlogs: { name: string; key: string; end_ts: number; size: number }[];
+  pitr_until: number | null;
+  installed_version: string | null;
+}

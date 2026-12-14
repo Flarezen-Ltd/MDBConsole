@@ -118,6 +118,20 @@ struct ListResult {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
+struct PrefixResult {
+    #[serde(default)]
+    common_prefixes: Vec<CommonPrefix>,
+    #[serde(default)]
+    is_truncated: bool,
+    next_continuation_token: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct CommonPrefix {
+    prefix: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct ListEntry {
     key: String,
     size: u64,
@@ -254,6 +268,27 @@ impl S3 {
             let body = Self::check(r, "LIST").await?.text().await?;
             let parsed: ListResult = quick_xml::de::from_str(&body).context("parsing S3 list response")?;
             out.extend(parsed.contents.into_iter().map(|e| ObjectInfo { key: e.key, size: e.size, last_modified: e.last_modified }));
+            if parsed.is_truncated && parsed.next_continuation_token.is_some() {
+                token = parsed.next_continuation_token;
+            } else {
+                return Ok(out);
+            }
+        }
+    }
+
+    /// "Directories" directly under `prefix` (delimiter `/`).
+    pub async fn list_prefixes(&self, prefix: &str) -> Result<Vec<String>> {
+        let mut out = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let mut q: Vec<(&str, &str)> = vec![("list-type", "2"), ("prefix", prefix), ("delimiter", "/")];
+            if let Some(t) = &token {
+                q.push(("continuation-token", t));
+            }
+            let r = self.request(reqwest::Method::GET, "", &q, vec![], &[]).await?;
+            let body = Self::check(r, "LIST").await?.text().await?;
+            let parsed: PrefixResult = quick_xml::de::from_str(&body).context("parsing S3 list response")?;
+            out.extend(parsed.common_prefixes.into_iter().map(|p| p.prefix));
             if parsed.is_truncated && parsed.next_continuation_token.is_some() {
                 token = parsed.next_continuation_token;
             } else {

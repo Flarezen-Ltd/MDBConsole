@@ -13,6 +13,7 @@
 pub mod destinations;
 pub mod keys;
 pub mod pipeline;
+pub mod restore;
 pub mod s3;
 pub mod schedules;
 
@@ -498,7 +499,7 @@ impl Backups {
             .fetch_one(&self.db)
             .await?;
         let Some(oldest) = oldest else { return Ok(()) };
-        let stale: Vec<(String, String)> = sqlx::query_as("SELECT name, object_key FROM binlog_uploads WHERE destination_id = ? AND end_ts < ?")
+        let stale: Vec<(String, String)> = sqlx::query_as("SELECT name, object_key FROM binlog_uploads WHERE destination_id = ? AND end_ts < ? AND pruned = 0")
             .bind(dest_id)
             .bind(oldest - 3600)
             .fetch_all(&self.db)
@@ -509,7 +510,8 @@ impl Backups {
         let s3 = destinations::get(&self.db, dest_id).await?.client(&self.secrets)?;
         for (name, key) in &stale {
             s3.delete(key).await?;
-            sqlx::query("DELETE FROM binlog_uploads WHERE destination_id = ? AND name = ?").bind(dest_id).bind(name).execute(&self.db).await?;
+            // Keep the row (marked pruned) so the file is never shipped again.
+            sqlx::query("UPDATE binlog_uploads SET pruned = 1 WHERE destination_id = ? AND name = ?").bind(dest_id).bind(name).execute(&self.db).await?;
         }
         ctx.log(&format!("  pruned {} binary log(s) older than the oldest full backup", stale.len())).await;
         Ok(())

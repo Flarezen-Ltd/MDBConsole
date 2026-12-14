@@ -243,3 +243,134 @@ mod tests {
         assert!(rx.blocking_recv().is_none());
     }
 }
+
+// ======================================================================== download
+
+pub enum Sink {
+    /// Write plaintext into this program's stdin.
+    Command { program: String, args: Vec<String> },
+    /// Write plaintext to a file (created/truncated).
+    File(PathBuf),
+}
+
+pub struct Downloaded {
+    pub raw_bytes: u64,
+    pub stored_bytes: u64,
+    pub sha256: String,
+}
+
+struct HashingReader<R> {
+    inner: R,
+    hasher: Sha256,
+    n: u64,
+}
+
+impl<R: Read> Read for HashingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.hasher.update(&buf[..n]);
+        self.n += n as u64;
+        Ok(n)
+    }
+}
+
+/// S3 → sha256 → age decrypt → zstd decode → sink, streaming. Fails if the
+/// object's checksum does not match `expected_sha` (when given).
+pub async fn stream_from_s3(
+    ctx: &JobCtx,
+    s3: &S3,
+    key: &str,
+    identity: &age::pq::Identity,
+    sink: Sink,
+    expected_sha: Option<&str>,
+    label: &str,
+) -> Result<Downloaded> {
+    let resp = s3.get_stream(key).await?;
+    let stream = futures::TryStreamExt::map_err(resp.bytes_stream(), std::io::Error::other);
+    let reader = tokio_util::io::SyncIoBridge::new(tokio_util::io::StreamReader::new(stream));
+    let identity = identity.clone();
+    let raw = Arc::new(AtomicU64::new(0));
+    let raw2 = raw.clone();
+    let (log_tx, mut log_rx) = mpsc::unbounded_channel::<String>();
+
+    let worker = tokio::task::spawn_blocking(move || -> Result<(u64, String)> {
+        let mut hashing = HashingReader { inner: reader, hasher: Sha256::new(), n: 0 };
+        let copy = |r: &mut dyn Read, w: &mut dyn Write| -> std::io::Result<()> {
+            let mut buf = vec![0u8; 1 << 20];
+            loop {
+                let n = r.read(&mut buf)?;
+                if n == 0 {
+                    return Ok(());
+                }
+                w.write_all(&buf[..n])?;
+                raw2.fetch_add(n as u64, Ordering::Relaxed);
+            }
+        };
+        {
+            let dec = keys::decrypt_reader(&identity, &mut hashing).context("cannot decrypt — wrong recovery key?")?;
+            let mut z = zstd::Decoder::new(dec)?;
+            match sink {
+                Sink::File(path) => {
+                    let mut f = std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
+                    copy(&mut z, &mut f)?;
+                    f.sync_all()?;
+                }
+                Sink::Command { program, args } => {
+                    let mut child = Command::new(&program)
+                        .args(&args)
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .with_context(|| format!("starting {program}"))?;
+                    let mut stdin = child.stdin.take().unwrap();
+                    let (out, err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+                    let t1 = { let l = log_tx.clone(); std::thread::spawn(move || for x in BufReader::new(out).lines().map_while(|x| x.ok()) { let _ = l.send(x); }) };
+                    let t2 = { let l = log_tx.clone(); std::thread::spawn(move || for x in BufReader::new(err).lines().map_while(|x| x.ok()) { let _ = l.send(x); }) };
+                    let copied = copy(&mut z, &mut stdin);
+                    drop(stdin);
+                    let status = child.wait()?;
+                    let _ = (t1.join(), t2.join());
+                    copied.with_context(|| format!("feeding {program}"))?;
+                    if !status.success() {
+                        bail!("{program} exited with {status}");
+                    }
+                }
+            }
+        }
+        std::io::copy(&mut hashing, &mut std::io::sink())?;
+        Ok((hashing.n, hex::encode(hashing.hasher.finalize())))
+    });
+
+    let started = Instant::now();
+    let mut last = Instant::now();
+    let mut worker = worker;
+    let mut logged = 0usize;
+    let res = loop {
+        tokio::select! {
+            l = log_rx.recv() => if let Some(l) = l { if logged < MAX_LOG_LINES { ctx.log_stream("out", &l).await; } logged += 1; },
+            r = &mut worker => break r,
+            _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+        }
+        if last.elapsed() > Duration::from_secs(10) {
+            last = Instant::now();
+            let mb = raw.load(Ordering::Relaxed) as f64 / 1048576.0;
+            ctx.log(&format!("  {label}: {mb:.0} MiB restored ({:.0} MiB/s)", mb / started.elapsed().as_secs_f64().max(1.0))).await;
+        }
+    };
+    while let Ok(l) = log_rx.try_recv() {
+        if logged < MAX_LOG_LINES {
+            ctx.log_stream("out", &l).await;
+            logged += 1;
+        }
+    }
+    let (stored, sha) = res.map_err(|e| anyhow!("download crashed: {e}"))??;
+    if let Some(exp) = expected_sha {
+        if exp != sha {
+            bail!("{label}: checksum mismatch — the stored object was modified or truncated");
+        }
+    }
+    let raw_bytes = raw.load(Ordering::Relaxed);
+    ctx.log(&format!("  {label}: {:.1} MiB downloaded → {:.1} MiB restored in {:.0}s", stored as f64 / 1048576.0, raw_bytes as f64 / 1048576.0, started.elapsed().as_secs_f64())).await;
+    Ok(Downloaded { raw_bytes, stored_bytes: stored, sha256: sha })
+}
