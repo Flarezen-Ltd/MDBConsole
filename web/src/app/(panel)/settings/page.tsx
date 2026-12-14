@@ -35,13 +35,13 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" description="Panel account and security." />
-      <form onSubmit={submit} className="max-w-xl space-y-5 rounded-2xl border bg-card p-6 shadow-sm">
+      <form onSubmit={submit} className="max-w-2xl space-y-5 rounded-lg border bg-card p-5">
         <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-violet-500/10 text-violet-500">
-            <KeyRound className="size-5" />
+          <span className="grid size-9 place-items-center rounded-md bg-primary/10 text-primary">
+            <KeyRound className="size-4.5" />
           </span>
           <div>
-            <h3 className="font-semibold">Change password</h3>
+            <h3 className="text-sm font-medium">Change password</h3>
             <p className="text-xs text-muted-foreground">At least 10 characters.</p>
           </div>
         </div>

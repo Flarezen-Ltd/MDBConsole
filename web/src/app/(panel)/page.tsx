@@ -2,15 +2,24 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Clock, Cpu, Database, HardDrive, MemoryStick, Server } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Circle, Clock, Cpu, Database, HardDrive, MemoryStick } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Job, SystemInfo } from "@/lib/types";
 import { formatBytes, formatDuration, timeAgo } from "@/lib/format";
 import { PageHeader } from "@/components/panel/page-header";
+import { PanelCard } from "@/components/panel/panel-card";
 import { StatCard } from "@/components/panel/stat-card";
 import { JobStatusBadge } from "@/components/panel/job-status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+
+const SETUP_STEPS = [
+  { label: "Install MariaDB", desc: "Choose a version and install", href: "/mariadb" },
+  { label: "Review firewall", desc: "Allow only trusted IPs on 3306", href: "/firewall" },
+  { label: "Create a database & user", desc: "With host-level access rules", href: "/databases" },
+  { label: "Connect S3 storage", desc: "Destination for encrypted backups", href: "/backups" },
+  { label: "Schedule backups", desc: "Full + incremental, your timing", href: "/backups" },
+];
 
 export default function DashboardPage() {
   const { data: sys } = useQuery({
@@ -18,7 +27,7 @@ export default function DashboardPage() {
     queryFn: () => api.get<SystemInfo>("/system/info"),
     refetchInterval: 5_000,
   });
-  const { data: jobs } = useQuery({ queryKey: ["jobs", 5], queryFn: () => api.get<Job[]>("/jobs?limit=5") });
+  const { data: jobs } = useQuery({ queryKey: ["jobs", 6], queryFn: () => api.get<Job[]>("/jobs?limit=6") });
 
   const memPct = sys ? (sys.mem_used / sys.mem_total) * 100 : 0;
   const diskPct = sys && sys.disk_total ? (sys.disk_used / sys.disk_total) * 100 : 0;
@@ -26,91 +35,90 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader
-        title={sys ? `Hello from ${sys.hostname}` : "Dashboard"}
-        description={sys ? `${sys.os.pretty_name} · ${sys.os.arch} · kernel ${sys.kernel}` : "Loading server details…"}
+        title="Dashboard"
+        description={sys ? `${sys.hostname} · ${sys.os.pretty_name} · ${sys.os.arch}` : "Loading server details…"}
+        actions={
+          <Button nativeButton={false} render={<Link href="/mariadb" />}>
+            <Database /> Install MariaDB
+          </Button>
+        }
       />
 
-      {/* Getting started banner */}
-      <div className="relative mb-6 overflow-hidden rounded-2xl bg-brand-gradient p-6 text-white shadow-lg shadow-primary/20 sm:p-8">
-        <div className="absolute inset-0 bg-grid opacity-25" />
-        <div className="absolute -top-16 -right-10 size-64 rounded-full bg-white/10 blur-2xl" />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/15 backdrop-blur">
-              <Database className="size-6" />
-            </span>
-            <div>
-              <h3 className="text-lg font-semibold">MariaDB is not installed yet</h3>
-              <p className="text-sm text-white/80">
-                Pick a version and install it with live progress. Database statistics appear here once it is running.
-              </p>
-            </div>
+      {/* Setup callout */}
+      <div className="relative mb-5 overflow-hidden rounded-lg border bg-card">
+        <div className="absolute inset-y-0 left-0 w-1 bg-brand" />
+        <div className="flex flex-col gap-4 p-4 pl-5 sm:flex-row sm:items-center">
+          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-warning/15 text-amber-600 dark:text-warning">
+            <Database className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">MariaDB is not installed</p>
+            <p className="text-[13px] text-muted-foreground">
+              Install a MariaDB version to unlock live query metrics, configuration, users and backups. The node is prepared as a
+              Galera-ready primary.
+            </p>
           </div>
-          <Button
-            render={<Link href="/mariadb" />}
-            className="h-10 shrink-0 bg-white px-4 text-violet-700 hover:bg-white/90"
-          >
-            Install MariaDB <ArrowRight />
+          <Button variant="outline" nativeButton={false} render={<Link href="/mariadb" />} className="shrink-0">
+            Choose version <ArrowRight />
           </Button>
         </div>
       </div>
 
+      {/* Resource stats */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {sys ? (
           <>
             <StatCard
-              label="CPU"
-              value={`${sys.cpu_usage.toFixed(0)}%`}
-              hint={`${sys.cpu_count} cores · load ${sys.load_avg.map((l) => l.toFixed(2)).join(" / ")}`}
+              label="CPU usage"
+              value={`${sys.cpu_usage.toFixed(1)}%`}
+              hint={`${sys.cpu_count} cores · load ${sys.load_avg.map((l) => l.toFixed(2)).join("  ")}`}
               icon={Cpu}
-              tone="violet"
               percent={sys.cpu_usage}
+              showBadge={false}
             />
             <StatCard
               label="Memory"
               value={formatBytes(sys.mem_used)}
               hint={`of ${formatBytes(sys.mem_total)} · swap ${formatBytes(sys.swap_used)}`}
               icon={MemoryStick}
-              tone="sky"
               percent={memPct}
             />
             <StatCard
-              label="Disk (/)"
+              label="Disk ( / )"
               value={formatBytes(sys.disk_used)}
               hint={`of ${formatBytes(sys.disk_total)} · ${formatBytes(sys.disk_total - sys.disk_used)} free`}
               icon={HardDrive}
-              tone="emerald"
               percent={diskPct}
             />
-            <StatCard
-              label="Uptime"
-              value={formatDuration(sys.uptime_secs)}
-              hint={`Panel v${sys.panel_version}`}
-              icon={Clock}
-              tone="amber"
-            />
+            <StatCard label="Uptime" value={formatDuration(sys.uptime_secs)} hint={`Kernel ${sys.kernel}`} icon={Clock} />
           </>
         ) : (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-2xl" />)
+          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[118px] rounded-lg" />)
         )}
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border bg-card p-5 shadow-sm lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="font-semibold">Recent jobs</h3>
-            <Button variant="ghost" size="sm" render={<Link href="/jobs" />}>
-              View all <ArrowRight />
+      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+        <PanelCard
+          className="xl:col-span-2"
+          title="Recent activity"
+          description="Installs, backups and restores"
+          bodyClassName="p-0"
+          action={
+            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/jobs" />}>
+              View all <ArrowUpRight />
             </Button>
-          </div>
+          }
+        >
           {jobs && jobs.length > 0 ? (
             <ul className="divide-y">
               {jobs.map((j) => (
                 <li key={j.id}>
-                  <Link href={`/jobs/view?id=${j.id}`} className="flex items-center justify-between gap-3 py-3 hover:opacity-80">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{j.title}</p>
-                      <p className="text-xs text-muted-foreground">{timeAgo(j.created_at)}</p>
+                  <Link href={`/jobs/view?id=${j.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium">{j.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {j.kind} · {timeAgo(j.created_at)}
+                      </p>
                     </div>
                     <JobStatusBadge status={j.status} />
                   </Link>
@@ -118,34 +126,32 @@ export default function DashboardPage() {
               ))}
             </ul>
           ) : (
-            <p className="py-8 text-center text-sm text-muted-foreground">No jobs yet. Installs, backups and restores will show up here.</p>
+            <div className="flex flex-col items-center justify-center gap-1 px-4 py-12 text-center">
+              <p className="text-[13px] font-medium">No activity yet</p>
+              <p className="text-xs text-muted-foreground">Jobs appear here with live logs as soon as you start one.</p>
+            </div>
           )}
-        </div>
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
-          <h3 className="mb-4 font-semibold">Server</h3>
-          {sys ? (
-            <dl className="space-y-3 text-sm">
-              {[
-                ["Hostname", sys.hostname],
-                ["OS", sys.os.pretty_name],
-                ["Family", sys.os.family === "rhel" ? "RHEL / AlmaLinux" : sys.os.family === "debian" ? "Debian / Ubuntu" : "Unknown"],
-                ["Architecture", sys.os.arch],
-                ["Supported", sys.os.supported ? "Yes" : "No"],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="truncate text-right font-medium">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <Skeleton className="h-32" />
-          )}
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">
-            <Server className="size-4 shrink-0" />
-            Galera-ready single node. Clustering arrives in a later phase.
-          </div>
-        </div>
+        </PanelCard>
+
+        <PanelCard title="Getting started" description="Recommended setup for a new server" bodyClassName="p-2">
+          <ol>
+            {SETUP_STEPS.map((s, i) => (
+              <li key={s.label}>
+                <Link href={s.href} className="group flex items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60">
+                  <span className="relative grid size-6 shrink-0 place-items-center">
+                    <Circle className="size-6 text-border" strokeWidth={1.5} />
+                    <span className="absolute text-[11px] font-medium text-muted-foreground">{i + 1}</span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium">{s.label}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{s.desc}</span>
+                  </span>
+                  <ArrowRight className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </PanelCard>
       </div>
     </>
   );

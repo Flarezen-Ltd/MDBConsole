@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Sparkles } from "lucide-react";
+import { Check, Sparkles } from "lucide-react";
 import { PageHeader } from "./page-header";
 
 export function ComingSoon({
@@ -16,23 +16,27 @@ export function ComingSoon({
   return (
     <>
       <PageHeader title={title} description={description} />
-      <div className="relative overflow-hidden rounded-2xl border bg-card p-8 sm:p-12">
-        <div className="absolute inset-0 bg-grid opacity-60" />
-        <div className="relative mx-auto max-w-lg text-center">
-          <span className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-brand-gradient text-white shadow-lg shadow-primary/30">
-            <Icon className="size-6" />
+      <div className="rounded-lg border bg-card">
+        <div className="flex items-center gap-3 border-b px-5 py-4">
+          <span className="grid size-9 place-items-center rounded-md bg-primary/10 text-primary">
+            <Icon className="size-4.5" />
           </span>
-          <h3 className="text-lg font-semibold">Coming in an upcoming phase</h3>
-          <p className="mt-1 text-sm text-muted-foreground">This module is on the roadmap. Here is what it will include:</p>
-          <ul className="mt-6 grid gap-2 text-left text-sm sm:grid-cols-2">
-            {features.map((f) => (
-              <li key={f} className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2">
-                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                {f}
-              </li>
-            ))}
-          </ul>
+          <div>
+            <p className="text-sm font-medium">In development</p>
+            <p className="text-xs text-muted-foreground">This module ships in an upcoming phase. Planned capabilities:</p>
+          </div>
+          <span className="ml-auto hidden rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 sm:inline dark:text-warning">
+            Roadmap
+          </span>
         </div>
+        <ul className="grid gap-x-6 gap-y-2.5 p-5 text-[13px] sm:grid-cols-2 xl:grid-cols-3">
+          {features.map((f) => (
+            <li key={f} className="flex items-center gap-2 text-muted-foreground">
+              <Check className="size-3.5 shrink-0 text-primary" />
+              {f}
+            </li>
+          ))}
+        </ul>
       </div>
     </>
   );

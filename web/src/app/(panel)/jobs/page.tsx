@@ -27,7 +27,7 @@ export default function JobsPage() {
   return (
     <>
       <PageHeader title="Jobs & Logs" description="Every install, backup and restore runs as a job with a full log." />
-      <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+      <div className="overflow-hidden rounded-lg border bg-card">
         {isLoading ? (
           <div className="space-y-2 p-4">
             {Array.from({ length: 5 }).map((_, i) => (
@@ -45,10 +45,10 @@ export default function JobsPage() {
               <li key={j.id}>
                 <Link
                   href={`/jobs/view?id=${j.id}`}
-                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-muted/50 sm:grid-cols-[1fr_10rem_6rem_7rem] sm:px-5"
+                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-muted/50 sm:grid-cols-[1fr_11rem_5rem_7rem]"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{j.title}</p>
+                    <p className="truncate text-[13px] font-medium">{j.title}</p>
                     <p className="truncate text-xs text-muted-foreground">{j.kind}</p>
                   </div>
                   <span className="hidden text-xs text-muted-foreground sm:block">{formatTime(j.created_at)}</span>

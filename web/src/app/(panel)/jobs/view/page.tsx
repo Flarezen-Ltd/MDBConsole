@@ -27,7 +27,7 @@ function JobView() {
         title="Job details"
         description={job ? `Started ${formatTime(job.started_at)} · ${job.kind}` : undefined}
         actions={
-          <Button variant="outline" render={<Link href="/jobs" />}>
+          <Button variant="outline" nativeButton={false} render={<Link href="/jobs" />}>
             <ArrowLeft /> All jobs
           </Button>
         }
@@ -35,9 +35,9 @@ function JobView() {
       {error ? (
         <p className="text-sm text-destructive">{(error as Error).message}</p>
       ) : job ? (
-        <JobConsole job={job} />
+        <JobConsole key={job.id} job={job} />
       ) : (
-        <Skeleton className="h-96 rounded-2xl" />
+        <Skeleton className="h-96 rounded-lg" />
       )}
     </>
   );
@@ -45,7 +45,7 @@ function JobView() {
 
 export default function JobViewPage() {
   return (
-    <Suspense fallback={<Skeleton className="h-96 rounded-2xl" />}>
+    <Suspense fallback={<Skeleton className="h-96 rounded-lg" />}>
       <JobView />
     </Suspense>
   );

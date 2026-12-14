@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { Database, LogOut, Menu, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { ChevronRight, LogOut, Menu, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
-import type { Me } from "@/lib/types";
-import { ALL_NAV_ITEMS, NAV, isActive } from "./nav";
+import type { Me, SystemInfo } from "@/lib/types";
+import { NAV, isActive } from "./nav";
+import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -21,31 +22,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-function Brand() {
-  return (
-    <Link href="/" className="flex items-center gap-2.5 px-2">
-      <span className="grid size-9 place-items-center rounded-xl bg-brand-gradient text-white shadow-md shadow-primary/30">
-        <Database className="size-4.5" />
-      </span>
-      <span className="leading-tight">
-        <span className="block text-sm font-semibold">MariaDB Panel</span>
-        <span className="block text-[11px] text-muted-foreground">Server manager</span>
-      </span>
-    </Link>
-  );
-}
-
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
-    <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+    <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
       {NAV.map((group) => (
         <div key={group.label}>
-          <p className="mb-2 px-3 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+          <p className="mb-1.5 px-2.5 text-[11px] font-medium tracking-wide text-muted-foreground/70 uppercase">
             {group.label}
           </p>
-          <ul className="space-y-0.5">
-            {group.items.map(({ href, label, icon: Icon, color }) => {
+          <ul className="space-y-px">
+            {group.items.map(({ href, label, icon: Icon }) => {
               const active = isActive(pathname, href);
               return (
                 <li key={href}>
@@ -53,15 +40,14 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                     href={href}
                     onClick={onNavigate}
                     className={cn(
-                      "group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                      "relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors",
                       active
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
-                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                        ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                        : "text-sidebar-foreground/75 hover:bg-muted hover:text-sidebar-foreground",
                     )}
                   >
-                    <span className={cn("grid size-7 place-items-center rounded-lg transition-transform group-hover:scale-105", color)}>
-                      <Icon className="size-4" />
-                    </span>
+                    {active && <span className="absolute top-1.5 bottom-1.5 -left-3 w-[3px] rounded-r bg-brand" />}
+                    <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
                     {label}
                   </Link>
                 </li>
@@ -74,14 +60,52 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+function ServerFooter() {
+  const { data: sys } = useQuery({
+    queryKey: ["system-info"],
+    queryFn: () => api.get<SystemInfo>("/system/info"),
+    refetchInterval: 10_000,
+  });
+  return (
+    <div className="border-t p-3">
+      <div className="flex items-center gap-2.5 rounded-md bg-muted/60 px-2.5 py-2">
+        <span className="relative flex size-2">
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-50" />
+          <span className="relative inline-flex size-2 rounded-full bg-success" />
+        </span>
+        <div className="min-w-0 leading-tight">
+          <p className="truncate text-xs font-medium">{sys?.hostname ?? "Connecting…"}</p>
+          <p className="truncate text-[11px] text-muted-foreground">{sys ? sys.os.pretty_name : "—"}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SidebarContents({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <>
+      <div className="flex h-14 items-center border-b px-4">
+        <Logo />
+      </div>
+      <SidebarNav onNavigate={onNavigate} />
+      <ServerFooter />
+    </>
+  );
+}
+
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // false during static prerender, true in the browser (avoids hydration mismatch)
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
   const Icon = !mounted ? Monitor : theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
   return (
-    <Button variant="ghost" size="icon" aria-label={`Switch to ${next} theme`} onClick={() => setTheme(next)}>
+    <Button variant="ghost" size="icon-sm" aria-label={`Switch to ${next} theme`} title={`Theme: ${mounted ? theme : ""}`} onClick={() => setTheme(next)}>
       <Icon />
     </Button>
   );
@@ -95,22 +119,25 @@ function UserMenu({ me }: { me?: Me }) {
     qc.clear();
     router.replace("/login");
   }
+  const initial = me?.username?.[0]?.toUpperCase() ?? "·";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" className="gap-2 px-2">
-            <span className="grid size-7 place-items-center rounded-full bg-brand-gradient text-white">
-              <UserRound className="size-3.5" />
+          <Button variant="ghost" size="sm" className="gap-2 pr-2 pl-1">
+            <span className="grid size-6 place-items-center rounded-full bg-primary/12 text-[11px] font-semibold text-primary">
+              {initial}
             </span>
-            <span className="hidden text-sm sm:inline">{me?.username ?? "…"}</span>
+            <span className="hidden text-[13px] sm:inline">{me?.username ?? "…"}</span>
           </Button>
         }
       />
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuLabel>Signed in as {me?.username}</DropdownMenuLabel>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Signed in as {me?.username}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push("/settings")}>Account settings</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => router.push("/settings")}>
+          <Settings /> Account settings
+        </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={logout}>
           <LogOut /> Sign out
         </DropdownMenuItem>
@@ -127,43 +154,41 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
     queryFn: () => api.get<Me>("/auth/me"),
     staleTime: 60_000,
   });
-  const current = ALL_NAV_ITEMS.find((i) => isActive(pathname, i.href));
+  const group = NAV.find((g) => g.items.some((i) => isActive(pathname, i.href)));
+  const current = group?.items.find((i) => isActive(pathname, i.href));
 
   if (isError) return null; // api() already redirected to /login
 
   return (
     <div className="min-h-dvh bg-background">
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-sidebar lg:flex">
-        <div className="flex h-16 items-center border-b px-3">
-          <Brand />
-        </div>
-        <SidebarNav />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r bg-sidebar lg:flex">
+        <SidebarContents />
       </aside>
 
-      {/* Mobile drawer */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-72 bg-sidebar p-0" showCloseButton={false}>
+        <SheetContent side="left" className="flex w-64 flex-col gap-0 bg-sidebar p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <div className="flex h-16 items-center border-b px-3">
-            <Brand />
-          </div>
-          <SidebarNav onNavigate={() => setMobileOpen(false)} />
+          <SidebarContents onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-lg sm:px-6">
-          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
+      <div className="lg:pl-60">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md sm:px-6">
+          <Button variant="ghost" size="icon-sm" className="-ml-1 lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <Menu />
           </Button>
-          <h1 className="truncate text-base font-semibold">{current?.label ?? "MariaDB Panel"}</h1>
+          <nav className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            <span className="hidden text-muted-foreground sm:inline">{group?.label ?? "Panel"}</span>
+            <ChevronRight className="hidden size-3.5 text-muted-foreground/60 sm:inline" />
+            <span className="truncate font-medium">{current?.label ?? ""}</span>
+          </nav>
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
+            <div className="mx-1 h-5 w-px bg-border" />
             <UserMenu me={me} />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="px-4 py-5 sm:px-6 lg:px-8 lg:py-6">{children}</main>
       </div>
     </div>
   );
