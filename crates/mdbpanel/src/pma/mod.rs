@@ -181,12 +181,15 @@ impl Pma {
         let user = format!("mdbpanel_pma_{}", random_token::<5>());
         let password = random_token::<24>();
         let pool = self.mdb.pool().await?;
-        let acct = account(&user, "localhost");
-        for sql in [
-            format!("CREATE USER {acct} IDENTIFIED BY {}", literal(&password)),
-            format!("GRANT ALL PRIVILEGES ON *.* TO {acct} WITH GRANT OPTION"),
-        ] {
-            sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&pool).await.context("creating sign-on account")?;
+        // "localhost" = Unix socket; "127.0.0.1" = TCP (used on SELinux systems).
+        for host in ["localhost", "127.0.0.1"] {
+            let acct = account(&user, host);
+            for sql in [
+                format!("CREATE USER {acct} IDENTIFIED BY {}", literal(&password)),
+                format!("GRANT ALL PRIVILEGES ON *.* TO {acct} WITH GRANT OPTION"),
+            ] {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&pool).await.context("creating sign-on account")?;
+            }
         }
         let mut users = self.temp_users().await;
         users.push(TempUser { user: user.clone(), created: now() });
@@ -208,7 +211,9 @@ impl Pma {
     async fn drop_users(&self, users: &[TempUser]) {
         let Ok(pool) = self.mdb.pool().await else { return };
         for u in users {
-            let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP USER IF EXISTS {}", account(&u.user, "localhost")))).execute(&pool).await;
+            for host in ["localhost", "127.0.0.1"] {
+                let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP USER IF EXISTS {}", account(&u.user, host)))).execute(&pool).await;
+            }
         }
     }
 
@@ -315,8 +320,8 @@ impl Pma {
 
         ctx.step(65, "Writing configuration").await;
         let blowfish = random_token::<32>();
-        std::fs::write(format!("{staging}/config.inc.php"), config_inc(&blowfish, &socket))?;
-        std::fs::write(format!("{staging}/{SIGNON_SCRIPT}"), signon_php())?;
+        std::fs::write(format!("{staging}/config.inc.php"), config_inc(&blowfish, &socket, os.family == OsFamily::Rhel))?;
+        std::fs::write(format!("{staging}/{SIGNON_SCRIPT}"), signon_php(os.family == OsFamily::Rhel))?;
         std::fs::create_dir_all(WEB_ROOT)?;
         let _ = std::fs::remove_dir_all(PMA_DIR);
         std::fs::rename(&staging, PMA_DIR)?;

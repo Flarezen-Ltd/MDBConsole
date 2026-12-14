@@ -68,7 +68,14 @@ error_reporting=E_ALL & ~E_DEPRECATED";
     )
 }
 
-pub fn config_inc(blowfish_hex: &str, socket: &str) -> String {
+/// `tcp` connects over 127.0.0.1 instead of the Unix socket. Needed on SELinux systems
+/// (AlmaLinux/RHEL), where php-fpm may not talk to MariaDB's socket.
+pub fn config_inc(blowfish_hex: &str, socket: &str, tcp: bool) -> String {
+    let conn = if tcp {
+        "$cfg['Servers'][$i]['host'] = '127.0.0.1';\n$cfg['Servers'][$i]['connect_type'] = 'tcp';".to_string()
+    } else {
+        format!("$cfg['Servers'][$i]['host'] = 'localhost';\n$cfg['Servers'][$i]['socket'] = '{socket}';")
+    };
     format!(
         r#"<?php
 // Managed by mdbpanel. Regenerated on reinstall.
@@ -95,15 +102,13 @@ $cfg['Servers'][$i]['SignonSession'] = '{SESSION_NAME}';
 $cfg['Servers'][$i]['SignonCookieParams'] = ['lifetime' => 0, 'path' => '/pma/', 'domain' => '', 'secure' => $https, 'httponly' => true, 'samesite' => 'Strict'];
 $cfg['Servers'][$i]['SignonURL'] = '/phpmyadmin?sso=1';
 $cfg['Servers'][$i]['LogoutURL'] = '/phpmyadmin';
-$cfg['Servers'][$i]['host'] = 'localhost';
-$cfg['Servers'][$i]['socket'] = '{socket}';
+{conn}
 
 // 2: log in with any database user's own credentials
 $i++;
 $cfg['Servers'][$i]['verbose'] = 'MariaDB (username & password)';
 $cfg['Servers'][$i]['auth_type'] = 'cookie';
-$cfg['Servers'][$i]['host'] = 'localhost';
-$cfg['Servers'][$i]['socket'] = '{socket}';
+{conn}
 $cfg['Servers'][$i]['AllowRoot'] = false;
 "#
     )
@@ -115,7 +120,8 @@ pub fn secret_php(secret: &str) -> String {
 
 /// Receives credentials as headers injected by the panel's proxy (only for
 /// a valid one-time token) and hands them to phpMyAdmin's signon session.
-pub fn signon_php() -> String {
+pub fn signon_php(tcp: bool) -> String {
+    let host = if tcp { "127.0.0.1" } else { "localhost" };
     format!(
         r#"<?php
 // Managed by mdbpanel.
@@ -138,7 +144,7 @@ session_start();
 session_regenerate_id(true);
 $_SESSION['PMA_single_signon_user'] = $user;
 $_SESSION['PMA_single_signon_password'] = $pass;
-$_SESSION['PMA_single_signon_host'] = 'localhost';
+$_SESSION['PMA_single_signon_host'] = '{host}';
 session_write_close();
 
 header('Cache-Control: no-store');

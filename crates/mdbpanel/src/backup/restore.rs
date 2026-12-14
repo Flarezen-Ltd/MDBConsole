@@ -414,6 +414,29 @@ impl Backups {
     /// The restored `mysql` schema came from another server: re-create the
     /// panel's admin account with this panel's secret (root uses unix_socket).
     async fn repair_panel_admin(&self, ctx: &JobCtx) -> Result<()> {
+        self.repair_panel_admin_inner(ctx).await?;
+        self.drop_stale_pma_accounts(ctx).await;
+        Ok(())
+    }
+
+    /// Temporary phpMyAdmin sign-on accounts (full privileges) come back with the data but
+    /// this panel doesn't know about them, so it would never clean them up.
+    async fn drop_stale_pma_accounts(&self, ctx: &JobCtx) {
+        let Ok(pool) = self.mdb.pool().await else { return };
+        let rows: Vec<(String, String)> = sqlx::query_as("SELECT User, Host FROM mysql.user WHERE User LIKE 'mdbpanel\\_pma\\_%'")
+            .fetch_all(&pool)
+            .await
+            .unwrap_or_default();
+        for (u, h) in &rows {
+            let sql = format!("DROP USER IF EXISTS {}", crate::mariadb::sqlutil::account(u, h));
+            let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&pool).await;
+        }
+        if !rows.is_empty() {
+            ctx.log(&format!("Removed {} stale phpMyAdmin sign-on account(s) that came back with the data", rows.len())).await;
+        }
+    }
+
+    async fn repair_panel_admin_inner(&self, ctx: &JobCtx) -> Result<()> {
         let (user, pass, _) = match self.mdb.admin_credentials() {
             Ok(c) => c,
             Err(_) => return Ok(()),
