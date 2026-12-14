@@ -1,9 +1,11 @@
 pub mod auth;
 pub mod config;
+pub mod databases;
 pub mod jobs;
 pub mod mariadb;
 pub mod metrics;
 pub mod system;
+pub mod users;
 
 use crate::state::AppState;
 use axum::extract::{ConnectInfo, FromRequestParts};
@@ -47,6 +49,15 @@ pub fn router(state: AppState) -> Router {
         .route("/config/history", get(config::history))
         .route("/config/history/{id}", get(config::history_entry))
         .route("/config/history/{id}/revert", post(config::revert))
+        .route("/databases", get(databases::list).post(databases::create))
+        .route("/databases-meta/charsets", get(databases::charsets))
+        .route("/databases/{name}", post(databases::alter))
+        .route("/databases/{name}/drop", post(databases::drop))
+        .route("/databases/{name}/tables", get(databases::tables))
+        .route("/databases/{name}/tables/action", post(databases::table_action))
+        .route("/users", get(users::list).post(users::create))
+        .route("/users/{user}/{host}", post(users::update).delete(users::drop))
+        .route("/users/{user}/{host}/grants", get(users::grants))
         .route("/metrics", get(metrics::history))
         .route("/metrics/latest", get(metrics::latest));
 

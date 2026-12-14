@@ -3,9 +3,12 @@
 
 pub mod baseconfig;
 pub mod cnf;
+pub mod accounts;
 pub mod files;
 pub mod monitor;
+pub mod schema;
 pub mod slowlog;
+pub mod sqlutil;
 pub mod tuning;
 pub mod variables;
 pub mod install;

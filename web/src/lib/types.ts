@@ -257,3 +257,74 @@ export interface Recommendation {
   reason: string;
   severity: "info" | "warning" | "critical";
 }
+
+export interface Database {
+  name: string;
+  charset: string;
+  collation: string;
+  tables: number;
+  views: number;
+  rows: number;
+  data_bytes: number;
+  index_bytes: number;
+  free_bytes: number;
+  system: boolean;
+}
+
+export interface Collation {
+  name: string;
+  charset: string;
+  is_default: boolean;
+}
+
+export interface Charsets {
+  charsets: string[];
+  collations: Collation[];
+  server_charset: string;
+  server_collation: string;
+  engines: string[];
+}
+
+export interface DbTable {
+  name: string;
+  kind: "table" | "view";
+  engine: string | null;
+  rows: number;
+  data_bytes: number;
+  index_bytes: number;
+  free_bytes: number;
+  collation: string | null;
+  row_format: string | null;
+  auto_increment: number | null;
+  has_primary_key: boolean;
+  created: string | null;
+  updated: string | null;
+  comment: string | null;
+}
+
+export interface Limits {
+  max_user_connections: number;
+  max_connections_per_hour: number;
+  max_queries_per_hour: number;
+  max_updates_per_hour: number;
+}
+
+export interface Grant {
+  database: string;
+  privileges: string[];
+  grant_option: boolean;
+}
+
+export interface Account {
+  user: string;
+  host: string;
+  plugin: string;
+  locked: boolean;
+  password_expired: boolean;
+  require_ssl: boolean;
+  is_role: boolean;
+  protected: boolean;
+  limits: Limits;
+  grants: Grant[];
+  other_grants: string[];
+}
