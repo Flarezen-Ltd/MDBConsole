@@ -72,6 +72,13 @@ impl MariaDb {
         let _ = std::fs::remove_file(&self.secret_path);
     }
 
+    /// (user, password, socket) for tools like mariadb-backup / mariadb-dump.
+    pub fn admin_credentials(&self) -> anyhow::Result<(String, String, String)> {
+        let pw = self.admin_secret().ok_or_else(|| anyhow!("Panel admin credentials missing — MariaDB was not installed by the panel"))?;
+        let sock = self.socket_path().ok_or_else(|| anyhow!("MariaDB socket not found — is the server running?"))?;
+        Ok((ADMIN_USER.to_string(), pw, sock.to_string()))
+    }
+
     fn admin_secret(&self) -> Option<String> {
         std::fs::read_to_string(&self.secret_path).ok().map(|s| s.trim().to_string())
     }

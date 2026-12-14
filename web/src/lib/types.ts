@@ -369,3 +369,64 @@ export interface FwMariaDb {
   rules: FwRule[];
   hosts: { user: string; host: string; cidr: string | null; allowed: boolean }[];
 }
+
+export type BackupKind = "physical" | "logical" | "binlog";
+
+export interface KeyStatus {
+  configured: boolean;
+  key_id: string | null;
+  recipient: string | null;
+  server_id: string;
+}
+
+export interface Destination {
+  id: number;
+  name: string;
+  endpoint: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  access_key: string;
+  path_style: boolean;
+  created_at: number;
+}
+
+export interface Schedule {
+  id: number;
+  name: string;
+  kind: BackupKind;
+  destination_id: number;
+  cron: string;
+  databases: string | null;
+  databases_list: string[] | null;
+  keep_count: number;
+  keep_days: number;
+  enabled: boolean;
+  last_run_at: number | null;
+  created_at: number;
+  next_run_at: number | null;
+}
+
+export interface BackupRow {
+  id: string;
+  schedule_id: number | null;
+  destination_id: number;
+  kind: BackupKind;
+  status: "running" | "success" | "failed";
+  started_at: number;
+  finished_at: number | null;
+  size_bytes: number;
+  object_prefix: string;
+  error: string | null;
+  job_id: string | null;
+  databases: string | null;
+}
+
+export interface BinlogSummary {
+  destination_id: number;
+  files: number;
+  size_bytes: number;
+  first_ts: number | null;
+  last_ts: number | null;
+  last_upload: number | null;
+}

@@ -1,4 +1,5 @@
 use crate::auth::LoginLimiter;
+use crate::backup::Backups;
 use crate::config::Config;
 use crate::firewall::Firewall;
 use crate::jobs::JobManager;
@@ -18,4 +19,5 @@ pub struct AppState {
     pub mariadb: MariaDb,
     pub firewall: Firewall,
     pub pma: Pma,
+    pub backups: Backups,
 }

@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod backups;
 pub mod config;
 pub mod databases;
 pub mod firewall;
@@ -74,6 +75,20 @@ pub fn router(state: AppState) -> Router {
         .route("/pma/enabled", post(pma::set_enabled))
         .route("/pma/sso", post(pma::sso))
         .route("/pma/signout-all", post(pma::signout_all))
+        .route("/backups/key", get(backups::key_status))
+        .route("/backups/key/generate", post(backups::key_generate))
+        .route("/backups/key/import", post(backups::key_import))
+        .route("/backups/destinations", get(backups::dest_list).post(backups::dest_create))
+        .route("/backups/destinations/test", post(backups::dest_test))
+        .route("/backups/destinations/{id}", post(backups::dest_update).delete(backups::dest_delete))
+        .route("/backups/schedules", get(backups::sched_list).post(backups::sched_create))
+        .route("/backups/schedules/{id}", post(backups::sched_update).delete(backups::sched_delete))
+        .route("/backups/schedules/{id}/run", post(backups::sched_run))
+        .route("/backups/run", post(backups::run_once))
+        .route("/backups/history", get(backups::history))
+        .route("/backups/history/{id}", axum::routing::delete(backups::delete_backup))
+        .route("/backups/history/{id}/verify", post(backups::verify))
+        .route("/backups/binlogs", get(backups::binlogs))
         .route("/metrics", get(metrics::history))
         .route("/metrics/latest", get(metrics::latest));
 

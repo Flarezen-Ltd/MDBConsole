@@ -1,5 +1,6 @@
 mod api;
 mod auth;
+mod backup;
 mod config;
 mod db;
 mod error;
@@ -9,6 +10,7 @@ mod mariadb;
 mod metrics;
 mod osinfo;
 mod pma;
+mod secrets;
 mod state;
 mod static_files;
 mod tls;
@@ -140,8 +142,7 @@ async fn main() -> Result<()> {
 }
 
 async fn serve(cfg: Config) -> Result<()> {
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    util::install_crypto_provider();
 
     let db = db::open(&cfg.db_path()).await?;
     let jobs = jobs::JobManager::new(db.clone()).await?;
@@ -155,7 +156,11 @@ async fn serve(cfg: Config) -> Result<()> {
     let mdb = mariadb::MariaDb::new(&cfg, os.clone());
     let pma = pma::Pma::new(db.clone(), os.clone(), mdb.clone());
     pma.spawn_cleanup();
+    let secrets = secrets::Secrets::open(&secrets::Secrets::default_path(&cfg.data_dir))?;
+    let backups = backup::Backups::new(db.clone(), mdb.clone(), secrets, jobs.clone(), &cfg.data_dir);
+    backup::schedules::spawn_scheduler(backups.clone());
     let state = state::AppState {
+        backups,
         firewall: fw,
         pma,
         mariadb: mdb,

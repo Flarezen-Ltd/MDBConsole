@@ -55,3 +55,9 @@ mod tests {
         assert_ne!(p, random_password(20));
     }
 }
+
+/// rustls needs a process-wide crypto provider before any TLS client is built.
+pub fn install_crypto_provider() {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
