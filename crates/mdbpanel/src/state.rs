@@ -1,6 +1,7 @@
 use crate::auth::LoginLimiter;
 use crate::config::Config;
 use crate::jobs::JobManager;
+use crate::mariadb::MariaDb;
 use crate::osinfo::OsInfo;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -12,4 +13,5 @@ pub struct AppState {
     pub jobs: JobManager,
     pub os: Arc<OsInfo>,
     pub limiter: Arc<LoginLimiter>,
+    pub mariadb: MariaDb,
 }

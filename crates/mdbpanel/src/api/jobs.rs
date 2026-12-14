@@ -44,7 +44,10 @@ pub async fn ws(
     Path(id): Path<String>,
     upgrade: WebSocketUpgrade,
 ) -> ApiResult<Response> {
-    check_same_origin(&headers)?;
+    // In dev mode the UI runs on the Next dev server (different port).
+    if !st.cfg.dev {
+        check_same_origin(&headers)?;
+    }
     if st.jobs.get(&id).await?.is_none() {
         return Err(ApiError::not_found("Job not found"));
     }

@@ -201,10 +201,21 @@ impl JobCtx {
     }
 
     pub async fn run_env(&self, program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<()> {
+        self.run_full(program, args, env, None).await
+    }
+
+    /// Run with `input` piped to stdin. The input itself is never logged
+    /// (it may contain passwords).
+    pub async fn run_stdin(&self, program: &str, args: &[&str], input: &str) -> Result<()> {
+        self.run_full(program, args, &[], Some(input)).await
+    }
+
+    async fn run_full(&self, program: &str, args: &[&str], env: &[(&str, &str)], input: Option<&str>) -> Result<()> {
+        use tokio::io::AsyncWriteExt;
         self.log(&format!("$ {} {}", program, args.join(" "))).await;
         let mut cmd = Command::new(program);
         cmd.args(args)
-            .stdin(Stdio::null())
+            .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
@@ -212,6 +223,10 @@ impl JobCtx {
             cmd.env(k, v);
         }
         let mut child = cmd.spawn().map_err(|e| anyhow::anyhow!("failed to start {program}: {e}"))?;
+        if let (Some(data), Some(mut stdin)) = (input, child.stdin.take()) {
+            stdin.write_all(data.as_bytes()).await?;
+            drop(stdin);
+        }
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
 

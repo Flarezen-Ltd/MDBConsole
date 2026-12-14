@@ -4,6 +4,7 @@ mod config;
 mod db;
 mod error;
 mod jobs;
+mod mariadb;
 mod osinfo;
 mod state;
 mod static_files;
@@ -145,11 +146,13 @@ async fn serve(cfg: Config) -> Result<()> {
     if !os.supported {
         tracing::warn!("Unsupported OS '{}' — some features may not work", os.pretty_name);
     }
+    let os = Arc::new(os);
     let state = state::AppState {
+        mariadb: mariadb::MariaDb::new(&cfg, os.clone()),
         cfg: Arc::new(cfg.clone()),
         db,
         jobs,
-        os: Arc::new(os),
+        os,
         limiter: Arc::new(auth::LoginLimiter::new(10, Duration::from_secs(15 * 60))),
     };
 

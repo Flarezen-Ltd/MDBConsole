@@ -15,6 +15,8 @@ pub enum OsFamily {
 pub struct OsInfo {
     pub id: String,
     pub version_id: String,
+    /// Debian/Ubuntu codename, e.g. "noble"
+    pub codename: String,
     pub pretty_name: String,
     pub family: OsFamily,
     pub supported: bool,
@@ -56,6 +58,7 @@ impl OsInfo {
             _ => false,
         };
         Self {
+            codename: kv.get("VERSION_CODENAME").cloned().unwrap_or_default(),
             pretty_name: kv.get("PRETTY_NAME").cloned().unwrap_or_else(|| id.clone()),
             id,
             version_id,
@@ -71,6 +74,10 @@ impl OsInfo {
             OsFamily::Rhel => "/etc/my.cnf.d",
             _ => "/etc/mysql/mariadb.conf.d",
         }
+    }
+
+    pub fn major_version(&self) -> String {
+        self.version_id.split('.').next().unwrap_or("").to_string()
     }
 }
 

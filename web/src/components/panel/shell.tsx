@@ -105,7 +105,13 @@ function ThemeToggle() {
   const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
   const Icon = !mounted ? Monitor : theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
   return (
-    <Button variant="ghost" size="icon-sm" aria-label={`Switch to ${next} theme`} title={`Theme: ${mounted ? theme : ""}`} onClick={() => setTheme(next)}>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={mounted ? `Switch to ${next} theme` : "Toggle theme"}
+      title={mounted ? `Theme: ${theme}` : undefined}
+      onClick={() => setTheme(next)}
+    >
       <Icon />
     </Button>
   );

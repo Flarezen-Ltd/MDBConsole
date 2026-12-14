@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpRight, Circle, Clock, Cpu, Database, HardDrive, MemoryStick } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Circle, Clock, Cpu, Database, HardDrive, MemoryStick } from "lucide-react";
+import { useMariaDbStatus } from "@/hooks/use-mariadb";
+import { ServiceBadge } from "@/components/mariadb/server-overview";
+import type { MariaDbStatus } from "@/lib/types";
 import { api } from "@/lib/api";
 import type { Job, SystemInfo } from "@/lib/types";
 import { formatBytes, formatDuration, timeAgo } from "@/lib/format";
@@ -21,6 +24,60 @@ const SETUP_STEPS = [
   { label: "Schedule backups", desc: "Full + incremental, your timing", href: "/backups" },
 ];
 
+function MariaDbCallout({ status }: { status?: MariaDbStatus }) {
+  if (!status) return <Skeleton className="mb-5 h-[74px] rounded-lg" />;
+  const job = status.active_job;
+  const s = status.server;
+  const installed = status.installed;
+  return (
+    <div className="relative mb-5 overflow-hidden rounded-lg border bg-card">
+      <div className="absolute inset-y-0 left-0 w-1 bg-brand" />
+      <div className="flex flex-col gap-4 p-4 pl-5 sm:flex-row sm:items-center">
+        <span
+          className={
+            installed
+              ? "grid size-10 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"
+              : "grid size-10 shrink-0 place-items-center rounded-md bg-warning/15 text-amber-600 dark:text-warning"
+          }
+        >
+          <Database className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          {job ? (
+            <>
+              <p className="text-sm font-medium">A MariaDB job is running</p>
+              <p className="text-[13px] text-muted-foreground">Follow the live progress on the MariaDB Server page.</p>
+            </>
+          ) : installed ? (
+            <>
+              <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                MariaDB {s?.version.split("-")[0] ?? status.version}
+                <ServiceBadge state={status.service.active_state} />
+              </p>
+              <p className="text-[13px] text-muted-foreground">
+                {s
+                  ? `Up ${formatDuration(s.uptime)} · ${s.threads_connected} connections · ${s.databases} databases · ${formatBytes(s.data_size)} data · binlog ${s.log_bin ? "on" : "off"}`
+                  : "Server details unavailable while the service is not running."}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-medium">MariaDB is not installed</p>
+              <p className="text-[13px] text-muted-foreground">
+                Install a MariaDB version to unlock live query metrics, configuration, users and backups. The node is prepared as a
+                Galera-ready primary.
+              </p>
+            </>
+          )}
+        </div>
+        <Button variant="outline" nativeButton={false} render={<Link href="/mariadb" />} className="shrink-0">
+          {job ? "View progress" : installed ? "Manage server" : "Choose version"} <ArrowRight />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const { data: sys } = useQuery({
     queryKey: ["system-info"],
@@ -28,6 +85,7 @@ export default function DashboardPage() {
     refetchInterval: 5_000,
   });
   const { data: jobs } = useQuery({ queryKey: ["jobs", 6], queryFn: () => api.get<Job[]>("/jobs?limit=6") });
+  const { data: mdb } = useMariaDbStatus();
 
   const memPct = sys ? (sys.mem_used / sys.mem_total) * 100 : 0;
   const diskPct = sys && sys.disk_total ? (sys.disk_used / sys.disk_total) * 100 : 0;
@@ -38,31 +96,15 @@ export default function DashboardPage() {
         title="Dashboard"
         description={sys ? `${sys.hostname} · ${sys.os.pretty_name} · ${sys.os.arch}` : "Loading server details…"}
         actions={
-          <Button nativeButton={false} render={<Link href="/mariadb" />}>
-            <Database /> Install MariaDB
-          </Button>
+          mdb && !mdb.installed ? (
+            <Button nativeButton={false} render={<Link href="/mariadb" />}>
+              <Database /> Install MariaDB
+            </Button>
+          ) : undefined
         }
       />
 
-      {/* Setup callout */}
-      <div className="relative mb-5 overflow-hidden rounded-lg border bg-card">
-        <div className="absolute inset-y-0 left-0 w-1 bg-brand" />
-        <div className="flex flex-col gap-4 p-4 pl-5 sm:flex-row sm:items-center">
-          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-warning/15 text-amber-600 dark:text-warning">
-            <Database className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">MariaDB is not installed</p>
-            <p className="text-[13px] text-muted-foreground">
-              Install a MariaDB version to unlock live query metrics, configuration, users and backups. The node is prepared as a
-              Galera-ready primary.
-            </p>
-          </div>
-          <Button variant="outline" nativeButton={false} render={<Link href="/mariadb" />} className="shrink-0">
-            Choose version <ArrowRight />
-          </Button>
-        </div>
-      </div>
+      <MariaDbCallout status={mdb} />
 
       {/* Resource stats */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -135,21 +177,30 @@ export default function DashboardPage() {
 
         <PanelCard title="Getting started" description="Recommended setup for a new server" bodyClassName="p-2">
           <ol>
-            {SETUP_STEPS.map((s, i) => (
+            {SETUP_STEPS.map((s, i) => {
+              const done = i === 0 && !!mdb?.installed;
+              return (
               <li key={s.label}>
                 <Link href={s.href} className="group flex items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60">
-                  <span className="relative grid size-6 shrink-0 place-items-center">
-                    <Circle className="size-6 text-border" strokeWidth={1.5} />
-                    <span className="absolute text-[11px] font-medium text-muted-foreground">{i + 1}</span>
-                  </span>
+                  {done ? (
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+                      <Check className="size-3.5" />
+                    </span>
+                  ) : (
+                    <span className="relative grid size-6 shrink-0 place-items-center">
+                      <Circle className="size-6 text-border" strokeWidth={1.5} />
+                      <span className="absolute text-[11px] font-medium text-muted-foreground">{i + 1}</span>
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">{s.label}</span>
+                    <span className={done ? "block truncate text-[13px] font-medium text-muted-foreground line-through" : "block truncate text-[13px] font-medium"}>{s.label}</span>
                     <span className="block truncate text-xs text-muted-foreground">{s.desc}</span>
                   </span>
                   <ArrowRight className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                 </Link>
               </li>
-            ))}
+              );
+            })}
           </ol>
         </PanelCard>
       </div>
