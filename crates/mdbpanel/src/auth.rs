@@ -1,0 +1,202 @@
+//! Panel authentication: Argon2id password hashes, opaque session tokens stored as
+//! SHA-256 hashes, a CSRF guard and a simple per-IP login rate limiter.
+
+use crate::error::ApiError;
+use crate::state::AppState;
+use crate::util::{now, random_token, sha256_hex};
+use anyhow::{anyhow, Result};
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use argon2::{Argon2, PasswordHash};
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+use axum_extra::extract::cookie::CookieJar;
+use serde::Serialize;
+use sqlx::SqlitePool;
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+pub const SESSION_COOKIE: &str = "mdbp_session";
+/// Mutating requests must carry this header. Browsers can't set custom headers
+/// cross-origin without a CORS preflight (which we never allow), so this blocks CSRF.
+pub const CSRF_HEADER: &str = "x-mdbp-csrf";
+
+pub fn hash_password(password: &str) -> Result<String> {
+    Argon2::default()
+        .hash_password(password.as_bytes())
+        .map(|h| h.to_string())
+        .map_err(|e| anyhow!("hashing password: {e}"))
+}
+
+pub fn verify_password(password: &str, hash: &str) -> bool {
+    match PasswordHash::new(hash) {
+        Ok(parsed) => Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok(),
+        Err(_) => false,
+    }
+}
+
+/// Create the user or overwrite its password.
+pub async fn upsert_user(db: &SqlitePool, username: &str, password: &str) -> Result<()> {
+    let hash = hash_password(password)?;
+    sqlx::query(
+        "INSERT INTO users(username, password_hash, created_at) VALUES(?, ?, ?)
+         ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash",
+    )
+    .bind(username)
+    .bind(hash)
+    .bind(now())
+    .execute(db)
+    .await?;
+    // Changing a password invalidates all existing sessions of that user.
+    sqlx::query("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)")
+        .bind(username)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn user_count(db: &SqlitePool) -> Result<i64> {
+    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM users").fetch_one(db).await?)
+}
+
+/// Returns the raw session token (to be put in the cookie).
+pub async fn create_session(
+    db: &SqlitePool,
+    user_id: i64,
+    hours: i64,
+    ip: Option<&str>,
+    ua: Option<&str>,
+) -> Result<String> {
+    let token = random_token::<32>();
+    let ts = now();
+    sqlx::query("INSERT INTO sessions(token_hash, user_id, created_at, expires_at, ip, user_agent) VALUES(?,?,?,?,?,?)")
+        .bind(sha256_hex(&token))
+        .bind(user_id)
+        .bind(ts)
+        .bind(ts + hours * 3600)
+        .bind(ip)
+        .bind(ua.map(|s| s.chars().take(255).collect::<String>()))
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM sessions WHERE expires_at < ?")
+        .bind(ts)
+        .execute(db)
+        .await?;
+    Ok(token)
+}
+
+pub async fn delete_session(db: &SqlitePool, token: &str) -> Result<()> {
+    sqlx::query("DELETE FROM sessions WHERE token_hash = ?")
+        .bind(sha256_hex(token))
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AuthUser {
+    pub id: i64,
+    pub username: String,
+}
+
+/// Extractor: rejects with 401 unless a valid session cookie is present.
+/// For non-GET/HEAD methods it also enforces the CSRF header.
+impl FromRequestParts<AppState> for AuthUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let jar = CookieJar::from_headers(&parts.headers);
+        let token = jar
+            .get(SESSION_COOKIE)
+            .map(|c| c.value().to_string())
+            .ok_or_else(ApiError::unauthorized)?;
+
+        if !matches!(parts.method.as_str(), "GET" | "HEAD" | "OPTIONS")
+            && parts.headers.get(CSRF_HEADER).is_none()
+        {
+            return Err(ApiError::forbidden("Missing CSRF header"));
+        }
+
+        let row: Option<(i64, String)> = sqlx::query_as(
+            "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = ? AND s.expires_at > ?",
+        )
+        .bind(sha256_hex(&token))
+        .bind(now())
+        .fetch_optional(&state.db)
+        .await?;
+
+        let (id, username) = row.ok_or_else(ApiError::unauthorized)?;
+        Ok(AuthUser { id, username })
+    }
+}
+
+/// Fixed-window login limiter: `max` failed attempts per `window` per IP.
+pub struct LoginLimiter {
+    inner: Mutex<HashMap<IpAddr, (u32, Instant)>>,
+    max: u32,
+    window: Duration,
+}
+
+impl LoginLimiter {
+    pub fn new(max: u32, window: Duration) -> Self {
+        Self { inner: Mutex::new(HashMap::new()), max, window }
+    }
+
+    /// Returns remaining lockout seconds if the IP is currently blocked.
+    pub fn blocked(&self, ip: IpAddr) -> Option<u64> {
+        let map = self.inner.lock().unwrap();
+        map.get(&ip).and_then(|(count, start)| {
+            let elapsed = start.elapsed();
+            (*count >= self.max && elapsed < self.window)
+                .then(|| (self.window - elapsed).as_secs().max(1))
+        })
+    }
+
+    pub fn record_failure(&self, ip: IpAddr) {
+        let mut map = self.inner.lock().unwrap();
+        let entry = map.entry(ip).or_insert((0, Instant::now()));
+        if entry.1.elapsed() >= self.window {
+            *entry = (0, Instant::now());
+        }
+        entry.0 += 1;
+        if map.len() > 10_000 {
+            let window = self.window;
+            map.retain(|_, (_, s)| s.elapsed() < window);
+        }
+    }
+
+    pub fn reset(&self, ip: IpAddr) {
+        self.inner.lock().unwrap().remove(&ip);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn password_roundtrip() {
+        let h = hash_password("s3cret!").unwrap();
+        assert!(verify_password("s3cret!", &h));
+        assert!(!verify_password("wrong", &h));
+        assert!(!verify_password("s3cret!", "garbage"));
+    }
+
+    #[test]
+    fn limiter_blocks_after_max() {
+        let l = LoginLimiter::new(3, Duration::from_secs(60));
+        let ip: IpAddr = "1.2.3.4".parse().unwrap();
+        for _ in 0..2 {
+            l.record_failure(ip);
+        }
+        assert!(l.blocked(ip).is_none());
+        l.record_failure(ip);
+        assert!(l.blocked(ip).is_some());
+        l.reset(ip);
+        assert!(l.blocked(ip).is_none());
+    }
+}

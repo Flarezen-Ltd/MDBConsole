@@ -1,0 +1,8 @@
+/target
+/dev-data
+node_modules/
+/web/.next
+/web/out
+/dist
+*.log
+.env*

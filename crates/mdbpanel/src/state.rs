@@ -1,0 +1,15 @@
+use crate::auth::LoginLimiter;
+use crate::config::Config;
+use crate::jobs::JobManager;
+use crate::osinfo::OsInfo;
+use sqlx::SqlitePool;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub cfg: Arc<Config>,
+    pub db: SqlitePool,
+    pub jobs: JobManager,
+    pub os: Arc<OsInfo>,
+    pub limiter: Arc<LoginLimiter>,
+}

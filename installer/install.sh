@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# mdbpanel installer — MariaDB server control panel.
+#
+#   curl -fsSL <release-url>/install.sh | sudo bash
+#
+# Environment overrides:
+#   MDBPANEL_BINARY=/path/to/mdbpanel   install from a local binary instead of downloading
+#   MDBPANEL_VERSION=v0.1.0             release to download (default: latest)
+#   MDBPANEL_PORT=34567                 panel port (default: random free port 20000-60000)
+#   MDBPANEL_REPO=owner/repo            GitHub repo hosting the releases
+set -Eeuo pipefail
+
+REPO="${MDBPANEL_REPO:-Flarezen-Ltd/DB-Server-Manager}"
+VERSION="${MDBPANEL_VERSION:-latest}"
+BIN_PATH="/usr/local/bin/mdbpanel"
+CONF_DIR="/etc/mdbpanel"
+CONF_FILE="$CONF_DIR/config.toml"
+DATA_DIR="/var/lib/mdbpanel"
+LOG_DIR="/var/log/mdbpanel"
+UNIT_FILE="/etc/systemd/system/mdbpanel.service"
+
+c_reset=$'\e[0m'; c_bold=$'\e[1m'; c_green=$'\e[32m'; c_red=$'\e[31m'; c_cyan=$'\e[36m'; c_yellow=$'\e[33m'
+info()  { echo "${c_cyan}==>${c_reset} $*"; }
+ok()    { echo "${c_green}✔${c_reset} $*"; }
+warn()  { echo "${c_yellow}!${c_reset} $*"; }
+die()   { echo "${c_red}✘ $*${c_reset}" >&2; exit 1; }
+trap 'die "Installation failed at line $LINENO"' ERR
+
+[[ $EUID -eq 0 ]] || die "Please run as root (sudo)."
+
+# ---------------------------------------------------------------- OS detection
+[[ -r /etc/os-release ]] || die "Cannot detect OS (/etc/os-release missing)."
+. /etc/os-release
+OS_ID="${ID:-}"; OS_VER="${VERSION_ID:-}"; OS_MAJOR="${OS_VER%%.*}"
+case "$OS_ID" in
+  ubuntu)
+    FAMILY=debian
+    [[ "$OS_VER" =~ ^(22\.04|24\.04|26\.04)$ ]] || warn "Ubuntu $OS_VER is not officially supported (22.04/24.04/26.04)."
+    ;;
+  almalinux|rocky|rhel)
+    FAMILY=rhel
+    [[ "$OS_MAJOR" =~ ^(8|9|10)$ ]] || warn "$PRETTY_NAME is not officially supported (8/9/10)."
+    ;;
+  *) die "Unsupported OS: ${PRETTY_NAME:-$OS_ID}. Supported: Ubuntu, AlmaLinux." ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=x86_64 ;;
+  aarch64|arm64) ARCH=aarch64 ;;
+  *) die "Unsupported architecture: $(uname -m)" ;;
+esac
+command -v systemctl >/dev/null || die "systemd is required."
+info "Detected ${PRETTY_NAME} (${ARCH})"
+
+# ---------------------------------------------------------------- packages
+info "Installing base packages"
+if [[ $FAMILY == debian ]]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq curl ca-certificates gnupg ufw iproute2 >/dev/null
+else
+  dnf install -y -q curl ca-certificates firewalld iproute policycoreutils-python-utils >/dev/null
+fi
+ok "Base packages installed"
+
+# ---------------------------------------------------------------- binary
+if [[ -n "${MDBPANEL_BINARY:-}" ]]; then
+  [[ -f "$MDBPANEL_BINARY" ]] || die "MDBPANEL_BINARY not found: $MDBPANEL_BINARY"
+  install -m 0755 "$MDBPANEL_BINARY" "$BIN_PATH"
+else
+  if [[ $VERSION == latest ]]; then
+    URL="https://github.com/$REPO/releases/latest/download/mdbpanel-$ARCH-linux"
+  else
+    URL="https://github.com/$REPO/releases/download/$VERSION/mdbpanel-$ARCH-linux"
+  fi
+  info "Downloading $URL"
+  TMP="$(mktemp -d)"
+  curl -fsSL "$URL" -o "$TMP/mdbpanel"
+  curl -fsSL "$URL.sha256" -o "$TMP/mdbpanel.sha256"
+  (cd "$TMP" && echo "$(cut -d' ' -f1 mdbpanel.sha256)  mdbpanel" | sha256sum -c --quiet) || die "Checksum mismatch"
+  install -m 0755 "$TMP/mdbpanel" "$BIN_PATH"
+  rm -rf "$TMP"
+fi
+ok "Installed $("$BIN_PATH" --version)"
+
+# ---------------------------------------------------------------- port
+port_in_use() { ss -Htln "sport = :$1" | grep -q .; }
+if [[ -f $CONF_FILE ]]; then
+  PORT="$(sed -nE 's/^port *= *([0-9]+).*/\1/p' "$CONF_FILE" | head -1)"
+  info "Existing installation found, keeping port $PORT"
+elif [[ -n "${MDBPANEL_PORT:-}" ]]; then
+  PORT="$MDBPANEL_PORT"
+  port_in_use "$PORT" && die "Port $PORT is already in use."
+else
+  for _ in $(seq 1 50); do
+    PORT=$(( 20000 + RANDOM % 40000 ))
+    port_in_use "$PORT" || break
+  done
+fi
+
+# ---------------------------------------------------------------- init
+mkdir -p "$CONF_DIR" "$DATA_DIR" "$LOG_DIR"
+chmod 700 "$CONF_DIR" "$DATA_DIR"
+INIT_JSON="$("$BIN_PATH" --config "$CONF_FILE" init --port "$PORT" --data-dir "$DATA_DIR" --json)"
+ADMIN_USER="$(sed -nE 's/.*"username":"([^"]*)".*/\1/p' <<<"$INIT_JSON")"
+ADMIN_PASS="$(sed -nE 's/.*"password":"([^"]*)".*/\1/p' <<<"$INIT_JSON")"
+ok "Panel initialised"
+
+# ---------------------------------------------------------------- firewall
+detect_ssh_ports() {
+  local p
+  p="$(ss -Htlnp 2>/dev/null | awk '/"sshd"/ {n=split($4,a,":"); print a[n]}' | sort -u)"
+  [[ -z $p ]] && p="$(sshd -T 2>/dev/null | awk '/^port /{print $2}' | sort -u)"
+  [[ -z $p ]] && p=22
+  echo "$p"
+}
+SSH_PORTS="$(detect_ssh_ports)"
+info "Configuring firewall (SSH: $(echo $SSH_PORTS | tr '\n' ' '), panel: $PORT)"
+if [[ $FAMILY == debian ]]; then
+  for p in $SSH_PORTS; do ufw allow "$p/tcp" comment 'SSH' >/dev/null; done
+  ufw allow "$PORT/tcp" comment 'mdbpanel' >/dev/null
+  ufw default deny incoming >/dev/null
+  ufw default allow outgoing >/dev/null
+  ufw --force enable >/dev/null
+else
+  systemctl enable --now firewalld >/dev/null 2>&1
+  for p in $SSH_PORTS; do firewall-cmd --permanent --add-port="$p/tcp" >/dev/null; done
+  firewall-cmd --permanent --add-port="$PORT/tcp" >/dev/null
+  firewall-cmd --reload >/dev/null
+  if command -v semanage >/dev/null && [[ "$(getenforce 2>/dev/null)" != Disabled ]]; then
+    semanage port -a -t http_port_t -p tcp "$PORT" 2>/dev/null || semanage port -m -t http_port_t -p tcp "$PORT" 2>/dev/null || true
+  fi
+fi
+ok "Firewall active"
+
+# ---------------------------------------------------------------- systemd
+cat >"$UNIT_FILE" <<UNIT
+[Unit]
+Description=mdbpanel - MariaDB server control panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=$BIN_PATH --config $CONF_FILE serve
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+Environment=RUST_LOG=mdbpanel=info,tower_http=warn
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable mdbpanel >/dev/null 2>&1
+systemctl restart mdbpanel
+
+for _ in $(seq 1 30); do
+  curl -fsk "https://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break
+  sleep 1
+done
+curl -fsk "https://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 || die "Panel did not start. Check: journalctl -u mdbpanel"
+ok "mdbpanel service is running"
+
+# ---------------------------------------------------------------- summary
+PUBLIC_IP="$(curl -fs4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"
+[[ -z $PUBLIC_IP ]] && PUBLIC_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')"
+
+echo
+echo "${c_bold}${c_green}  MariaDB Panel installed successfully!${c_reset}"
+echo "  ──────────────────────────────────────────────"
+echo "  Panel URL : ${c_bold}https://${PUBLIC_IP}:${PORT}${c_reset}"
+if [[ -n $ADMIN_PASS ]]; then
+  echo "  Username  : ${c_bold}${ADMIN_USER}${c_reset}"
+  echo "  Password  : ${c_bold}${ADMIN_PASS}${c_reset}"
+else
+  echo "  Login     : existing credentials (reset with: mdbpanel reset-password)"
+fi
+echo "  ──────────────────────────────────────────────"
+echo "  The certificate is self-signed; your browser will ask you to accept it."
+echo "  Save these credentials now — the password is not shown again."
+echo

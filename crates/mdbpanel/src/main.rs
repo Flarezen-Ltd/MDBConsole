@@ -1,0 +1,188 @@
+mod api;
+mod auth;
+mod config;
+mod db;
+mod error;
+mod jobs;
+mod osinfo;
+mod state;
+mod static_files;
+mod tls;
+mod util;
+
+use anyhow::{bail, Context, Result};
+use clap::{Parser, Subcommand};
+use config::Config;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+#[derive(Parser)]
+#[command(name = "mdbpanel", version, about = "MariaDB server control panel")]
+struct Cli {
+    /// Path to config file (default: /etc/mdbpanel/config.toml or $MDBPANEL_CONFIG)
+    #[arg(long, global = true)]
+    config: Option<PathBuf>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Run the panel web server
+    Serve,
+    /// First-time setup: write config, create database and the admin user
+    Init {
+        /// Panel port
+        #[arg(long)]
+        port: u16,
+        /// Data directory
+        #[arg(long, default_value = "/var/lib/mdbpanel")]
+        data_dir: PathBuf,
+        /// Admin username
+        #[arg(long, default_value = "admin")]
+        username: String,
+        /// Disable TLS (development only)
+        #[arg(long)]
+        no_tls: bool,
+        /// Development mode
+        #[arg(long)]
+        dev: bool,
+        /// Print the result as JSON (used by the installer)
+        #[arg(long)]
+        json: bool,
+    },
+    /// Reset (or create) an admin user's password and print the new one
+    ResetPassword {
+        #[arg(long, default_value = "admin")]
+        username: String,
+        /// Use this password instead of a random one
+        #[arg(long)]
+        password: Option<String>,
+    },
+    /// Print panel configuration summary
+    Info,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "mdbpanel=info,tower_http=warn".into()),
+        )
+        .init();
+
+    let cli = Cli::parse();
+    let cfg_path = cli.config.unwrap_or_else(config::config_path);
+
+    match cli.cmd {
+        Cmd::Serve => serve(Config::load(&cfg_path)?).await,
+        Cmd::Init { port, data_dir, username, no_tls, dev, json } => {
+            let cfg = if cfg_path.exists() {
+                Config::load(&cfg_path)?
+            } else {
+                let cfg = Config { bind: "0.0.0.0".into(), port, data_dir, tls: !no_tls, dev, session_hours: 12 };
+                cfg.save(&cfg_path)?;
+                cfg
+            };
+            std::fs::create_dir_all(&cfg.data_dir)?;
+            config::set_mode(&cfg.data_dir, 0o700);
+            let pool = db::open(&cfg.db_path()).await?;
+            let password = if auth::user_count(&pool).await? == 0 {
+                let p = util::random_password(16);
+                auth::upsert_user(&pool, &username, &p).await?;
+                Some(p)
+            } else {
+                None
+            };
+            if cfg.tls {
+                tls::ensure_self_signed(&cfg)?;
+            }
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "port": cfg.port, "username": username, "password": password, "tls": cfg.tls })
+                );
+            } else {
+                println!("Config   : {}", cfg_path.display());
+                println!("Port     : {}", cfg.port);
+                match password {
+                    Some(p) => println!("Username : {username}\nPassword : {p}"),
+                    None => println!("Admin user already exists (use `mdbpanel reset-password`)"),
+                }
+            }
+            Ok(())
+        }
+        Cmd::ResetPassword { username, password } => {
+            let cfg = Config::load(&cfg_path)?;
+            let pool = db::open(&cfg.db_path()).await?;
+            let p = password.unwrap_or_else(|| util::random_password(16));
+            if p.len() < 10 {
+                bail!("password must be at least 10 characters");
+            }
+            auth::upsert_user(&pool, &username, &p).await?;
+            db::audit(&pool, None, None, "auth.password_reset_cli", Some(&username)).await;
+            println!("Username : {username}\nPassword : {p}");
+            Ok(())
+        }
+        Cmd::Info => {
+            let cfg = Config::load(&cfg_path)?;
+            println!("{}", toml::to_string_pretty(&cfg)?);
+            Ok(())
+        }
+    }
+}
+
+async fn serve(cfg: Config) -> Result<()> {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
+    let db = db::open(&cfg.db_path()).await?;
+    let jobs = jobs::JobManager::new(db.clone()).await?;
+    let os = osinfo::OsInfo::detect();
+    if !os.supported {
+        tracing::warn!("Unsupported OS '{}' — some features may not work", os.pretty_name);
+    }
+    let state = state::AppState {
+        cfg: Arc::new(cfg.clone()),
+        db,
+        jobs,
+        os: Arc::new(os),
+        limiter: Arc::new(auth::LoginLimiter::new(10, Duration::from_secs(15 * 60))),
+    };
+
+    let app = api::router(state).into_make_service_with_connect_info::<SocketAddr>();
+    let addr: SocketAddr = format!("{}:{}", cfg.bind, cfg.port)
+        .parse()
+        .with_context(|| format!("invalid bind address {}:{}", cfg.bind, cfg.port))?;
+
+    let handle = axum_server::Handle::new();
+    let h2 = handle.clone();
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        h2.graceful_shutdown(Some(Duration::from_secs(10)));
+    });
+
+    if cfg.tls {
+        let (cert, key) = tls::ensure_self_signed(&cfg)?;
+        let tls_cfg = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?;
+        tracing::info!("mdbpanel listening on https://{addr}");
+        axum_server::bind_rustls(addr, tls_cfg).handle(handle).serve(app).await?;
+    } else {
+        tracing::info!("mdbpanel listening on http://{addr}");
+        axum_server::bind(addr).handle(handle).serve(app).await?;
+    }
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    use tokio::signal::unix::{signal, SignalKind};
+    let mut term = signal(SignalKind::terminate()).expect("signal handler");
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {},
+        _ = term.recv() => {},
+    }
+    tracing::info!("shutting down");
+}
