@@ -15,12 +15,15 @@ pub struct StatusResp {
     status: MariaDbStatus,
     /// Running install/uninstall job, if any.
     active_job: Option<String>,
+    /// Variables saved to config that need a restart to take effect.
+    pending_restart: Vec<String>,
 }
 
 pub async fn status(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<StatusResp>> {
     let status = st.mariadb.status().await;
     let active_job = st.jobs.running_of_kind(JOB_KIND).await?;
-    Ok(Json(StatusResp { status, active_job }))
+    let pending_restart = if status.server.is_some() { mariadb::variables::pending_names(&st.db, &st.mariadb).await } else { vec![] };
+    Ok(Json(StatusResp { status, active_job, pending_restart }))
 }
 
 #[derive(Deserialize)]
@@ -182,7 +185,7 @@ pub async fn slowlog_settings(
     ClientIp(ip): ClientIp,
     Json(req): Json<mariadb::slowlog::SlowSettings>,
 ) -> ApiResult<Json<mariadb::slowlog::SlowSettings>> {
-    mariadb::slowlog::update(&st.mariadb, &req).await.map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    mariadb::slowlog::update(&st.db, &st.mariadb, Some(u.id), &req).await.map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
     audit(
         &st.db,
         Some(u.id),

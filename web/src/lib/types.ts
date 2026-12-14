@@ -111,6 +111,7 @@ export interface MariaDbStatus {
   server: ServerStats | null;
   sql_error: string | null;
   active_job: string | null;
+  pending_restart: string[];
 }
 
 export interface DbSample {
@@ -201,4 +202,58 @@ export interface SlowReport {
   total_entries: number;
   truncated: boolean;
   groups: SlowGroup[];
+}
+
+export interface VarInfo {
+  name: string;
+  value: string | null;
+  default: string | null;
+  origin: string;
+  scope: string;
+  vtype: string;
+  comment: string;
+  min: string | null;
+  max: string | null;
+  block_size: string | null;
+  options: string[] | null;
+  dynamic: boolean;
+  editable: boolean;
+  source_path: string | null;
+  category: string;
+  pending: string | null;
+}
+
+export interface ChangeResult {
+  name: string;
+  ok: boolean;
+  applied_live: boolean;
+  restart_required: boolean;
+  persisted: boolean;
+  error: string | null;
+}
+
+export interface ConfFile {
+  path: string;
+  target: string | null;
+  size: number;
+  modified: number;
+  managed: boolean;
+}
+
+export interface HistoryEntry {
+  id: number;
+  ts: number;
+  user_id: number | null;
+  path: string;
+  note: string | null;
+  content_before?: string;
+  content_after?: string;
+}
+
+export interface Recommendation {
+  name: string;
+  current: string;
+  suggested: string;
+  reason: string;
+  severity: "info" | "warning" | "critical";
 }

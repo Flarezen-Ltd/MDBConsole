@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Activity, Database, HardDrive, Users } from "lucide-react";
+import { RestartBanner } from "@/components/config/restart-banner";
 
 export function ServiceBadge({ state }: { state: string }) {
   const map: Record<string, { label: string; cls: string; dot: string }> = {
@@ -198,6 +199,7 @@ export function ServerOverview({ status, onJob }: { status: MariaDbStatus; onJob
       </TabsList>
 
       <TabsContent value="overview" className="space-y-4">
+        {running && <RestartBanner pending={status.pending_restart ?? []} />}
         {!running && (
           <div className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-[13px]">
             MariaDB is <b>{status.service.active_state}</b>. Start the service to see live server information.

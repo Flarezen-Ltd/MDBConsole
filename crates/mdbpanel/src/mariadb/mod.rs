@@ -3,8 +3,11 @@
 
 pub mod baseconfig;
 pub mod cnf;
+pub mod files;
 pub mod monitor;
 pub mod slowlog;
+pub mod tuning;
+pub mod variables;
 pub mod install;
 pub mod versions;
 
@@ -308,9 +311,16 @@ impl ServiceAction {
 pub async fn service_control(action: ServiceAction) -> Result<()> {
     let out = Command::new("systemctl").args([action.as_str(), SERVICE]).output().await?;
     if !out.status.success() {
-        let journal = cmd_output("journalctl", &["-u", SERVICE, "-n", "15", "--no-pager", "-o", "cat"])
+        let raw = cmd_output("journalctl", &["-u", SERVICE, "-n", "60", "--no-pager", "-o", "cat"])
             .await
             .unwrap_or_default();
+        // Prefer the actual error lines over start-up notes.
+        let errors: Vec<&str> = raw.lines().filter(|l| l.contains("[ERROR]")).collect();
+        let journal = if errors.is_empty() {
+            raw.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")
+        } else {
+            errors.iter().rev().take(8).rev().copied().collect::<Vec<_>>().join("\n")
+        };
         bail!(
             "systemctl {} {} failed: {}\n{}",
             action.as_str(),

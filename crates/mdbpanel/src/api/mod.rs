@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod config;
 pub mod jobs;
 pub mod mariadb;
 pub mod metrics;
@@ -39,6 +40,13 @@ pub fn router(state: AppState) -> Router {
         .route("/mariadb/slowlog", get(mariadb::slowlog))
         .route("/mariadb/slowlog/settings", post(mariadb::slowlog_settings))
         .route("/mariadb/slowlog/clear", post(mariadb::slowlog_clear))
+        .route("/config/variables", get(config::list_variables).post(config::apply_variables))
+        .route("/config/recommendations", get(config::recommendations))
+        .route("/config/files", get(config::list_files))
+        .route("/config/file", get(config::read_file).post(config::save_file))
+        .route("/config/history", get(config::history))
+        .route("/config/history/{id}", get(config::history_entry))
+        .route("/config/history/{id}/revert", post(config::revert))
         .route("/metrics", get(metrics::history))
         .route("/metrics/latest", get(metrics::latest));
 

@@ -49,7 +49,7 @@ pub async fn settings(mdb: &MariaDb) -> Result<SlowSettings> {
 }
 
 /// Apply live with SET GLOBAL and persist into the panel config.
-pub async fn update(mdb: &MariaDb, s: &SlowSettings) -> Result<()> {
+pub async fn update(db: &sqlx::SqlitePool, mdb: &MariaDb, user_id: Option<i64>, s: &SlowSettings) -> Result<()> {
     if !(0.0..=3600.0).contains(&s.long_query_time) {
         bail!("long_query_time must be between 0 and 3600 seconds");
     }
@@ -70,7 +70,7 @@ pub async fn update(mdb: &MariaDb, s: &SlowSettings) -> Result<()> {
         text = super::cnf::set_option(&text, "mariadbd", "slow_query_log", on(s.enabled));
         text = super::cnf::set_option(&text, "mariadbd", "long_query_time", &s.long_query_time.to_string());
         text = super::cnf::set_option(&text, "mariadbd", "log_queries_not_using_indexes", on(s.log_queries_not_using_indexes));
-        std::fs::write(&cnf, text)?;
+        super::files::write_validated(db, mdb, user_id, &cnf, &text, "Slow query log settings").await?;
     }
     Ok(())
 }

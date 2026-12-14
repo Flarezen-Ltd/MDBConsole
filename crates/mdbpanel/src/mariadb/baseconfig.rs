@@ -59,7 +59,6 @@ default_storage_engine     = InnoDB
 innodb_buffer_pool_size    = {pool}M
 innodb_log_file_size       = 256M
 innodb_flush_log_at_trx_commit = 1
-innodb_file_per_table      = ON
 innodb_autoinc_lock_mode   = 2
 
 # --- Binary log & GTID (incremental backups / replication) -----------------

@@ -60,6 +60,24 @@ pub fn set_option(text: &str, section: &str, key: &str, value: &str) -> String {
     s
 }
 
+/// Name of the section that already assigns `key`, if any.
+pub fn section_of(text: &str, key: &str) -> Option<String> {
+    let want = norm(key);
+    let mut section: Option<String> = None;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') && t.ends_with(']') {
+            section = Some(t[1..t.len() - 1].trim().to_string());
+        } else if !t.starts_with('#') && !t.starts_with(';') {
+            let name = t.split('=').next().unwrap_or("");
+            if !name.trim().is_empty() && norm(name) == want {
+                return section;
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,6 +105,13 @@ mod tests {
     fn creates_missing_section() {
         let out = set_option(BASE, "client", "port", "3307");
         assert!(out.trim_end().ends_with("[client]\nport                       = 3307"));
+    }
+
+    #[test]
+    fn finds_existing_section() {
+        assert_eq!(section_of(BASE, "wsrep-on").as_deref(), Some("galera"));
+        assert_eq!(section_of(BASE, "port").as_deref(), Some("mariadbd"));
+        assert_eq!(section_of(BASE, "nope"), None);
     }
 
     #[test]
