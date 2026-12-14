@@ -5,6 +5,7 @@ pub mod firewall;
 pub mod jobs;
 pub mod mariadb;
 pub mod metrics;
+pub mod pma;
 pub mod system;
 pub mod users;
 
@@ -12,7 +13,7 @@ use crate::state::AppState;
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderValue};
-use axum::routing::{get, post};
+use axum::routing::{any, get, post};
 use axum::Router;
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
@@ -67,11 +68,19 @@ pub fn router(state: AppState) -> Router {
         .route("/firewall/confirm", post(firewall::confirm))
         .route("/firewall/rollback", post(firewall::rollback))
         .route("/firewall/mariadb", get(firewall::mariadb_access))
+        .route("/pma", get(pma::status))
+        .route("/pma/install", post(pma::install))
+        .route("/pma/remove", post(pma::remove))
+        .route("/pma/enabled", post(pma::set_enabled))
+        .route("/pma/sso", post(pma::sso))
+        .route("/pma/signout-all", post(pma::signout_all))
         .route("/metrics", get(metrics::history))
         .route("/metrics/latest", get(metrics::latest));
 
     Router::new()
         .nest("/api", api)
+        .route("/pma", any(crate::pma::proxy::handler))
+        .route("/pma/{*rest}", any(crate::pma::proxy::handler))
         .fallback(crate::static_files::handler)
         .layer(SetResponseHeaderLayer::overriding(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))
         .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))

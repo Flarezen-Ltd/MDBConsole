@@ -20,7 +20,11 @@ const nextConfig: NextConfig = {
   },
   ...(isDev && {
     async rewrites() {
-      return [{ source: "/api/:path*", destination: `${apiTarget}/api/:path*` }];
+      return [
+        { source: "/api/:path*", destination: `${apiTarget}/api/:path*` },
+        { source: "/pma", destination: `${apiTarget}/pma` },
+        { source: "/pma/:path*", destination: `${apiTarget}/pma/:path*` },
+      ];
     },
   }),
 };

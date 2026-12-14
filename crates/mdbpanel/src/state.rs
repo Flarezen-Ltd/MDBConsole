@@ -4,6 +4,7 @@ use crate::firewall::Firewall;
 use crate::jobs::JobManager;
 use crate::mariadb::MariaDb;
 use crate::osinfo::OsInfo;
+use crate::pma::Pma;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 
@@ -16,4 +17,5 @@ pub struct AppState {
     pub limiter: Arc<LoginLimiter>,
     pub mariadb: MariaDb,
     pub firewall: Firewall,
+    pub pma: Pma,
 }

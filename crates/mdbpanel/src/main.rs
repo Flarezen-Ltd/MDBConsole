@@ -8,6 +8,7 @@ mod jobs;
 mod mariadb;
 mod metrics;
 mod osinfo;
+mod pma;
 mod state;
 mod static_files;
 mod tls;
@@ -151,9 +152,13 @@ async fn serve(cfg: Config) -> Result<()> {
     let os = Arc::new(os);
     let fw = firewall::Firewall::new(firewall::drivers::Backend::for_os(os.family), db.clone(), cfg.port);
     fw.recover().await;
+    let mdb = mariadb::MariaDb::new(&cfg, os.clone());
+    let pma = pma::Pma::new(db.clone(), os.clone(), mdb.clone());
+    pma.spawn_cleanup();
     let state = state::AppState {
         firewall: fw,
-        mariadb: mariadb::MariaDb::new(&cfg, os.clone()),
+        pma,
+        mariadb: mdb,
         cfg: Arc::new(cfg.clone()),
         db,
         jobs,

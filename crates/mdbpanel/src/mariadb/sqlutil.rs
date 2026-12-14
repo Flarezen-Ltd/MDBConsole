@@ -13,8 +13,11 @@ pub fn is_system_schema(name: &str) -> bool {
     SYSTEM_SCHEMAS.iter().any(|s| s.eq_ignore_ascii_case(name))
 }
 
+/// Prefix for accounts the panel creates for itself (e.g. phpMyAdmin sign-on).
+pub const PANEL_USER_PREFIX: &str = "mdbpanel_";
+
 pub fn is_protected_user(user: &str) -> bool {
-    PROTECTED_USERS.contains(&user)
+    PROTECTED_USERS.contains(&user) || user.starts_with(PANEL_USER_PREFIX)
 }
 
 /// `name` -> `` `name` `` (backticks doubled).

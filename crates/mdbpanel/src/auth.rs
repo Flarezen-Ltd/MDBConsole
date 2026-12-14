@@ -120,18 +120,28 @@ impl FromRequestParts<AppState> for AuthUser {
             return Err(ApiError::forbidden("Missing CSRF header"));
         }
 
-        let row: Option<(i64, String)> = sqlx::query_as(
-            "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.token_hash = ? AND s.expires_at > ?",
-        )
-        .bind(sha256_hex(&token))
-        .bind(now())
-        .fetch_optional(&state.db)
-        .await?;
-
-        let (id, username) = row.ok_or_else(ApiError::unauthorized)?;
-        Ok(AuthUser { id, username })
+        lookup_session(&state.db, &token).await?.ok_or_else(ApiError::unauthorized)
     }
+}
+
+async fn lookup_session(db: &SqlitePool, token: &str) -> Result<Option<AuthUser>> {
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ? AND s.expires_at > ?",
+    )
+    .bind(sha256_hex(token))
+    .bind(now())
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|(id, username)| AuthUser { id, username }))
+}
+
+/// Session check without the CSRF requirement — for proxied apps (phpMyAdmin)
+/// that post their own forms and carry their own CSRF tokens.
+pub async fn session_from_headers(db: &SqlitePool, headers: &axum::http::HeaderMap) -> Option<AuthUser> {
+    let jar = CookieJar::from_headers(headers);
+    let token = jar.get(SESSION_COOKIE)?.value().to_string();
+    lookup_session(db, &token).await.ok().flatten()
 }
 
 /// Fixed-window login limiter: `max` failed attempts per `window` per IP.
