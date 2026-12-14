@@ -2,6 +2,9 @@
 //! admin connection.
 
 pub mod baseconfig;
+pub mod cnf;
+pub mod monitor;
+pub mod slowlog;
 pub mod install;
 pub mod versions;
 

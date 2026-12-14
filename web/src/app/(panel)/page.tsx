@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ArrowUpRight, Check, Circle, Clock, Cpu, Database, HardDrive, MemoryStick } from "lucide-react";
 import { useMariaDbStatus } from "@/hooks/use-mariadb";
+import { useMetrics } from "@/hooks/use-metrics";
+import { TimeChart } from "@/components/monitoring/time-chart";
+
 import { ServiceBadge } from "@/components/mariadb/server-overview";
 import type { MariaDbStatus } from "@/lib/types";
 import { api } from "@/lib/api";
 import type { Job, SystemInfo } from "@/lib/types";
-import { formatBytes, formatDuration, timeAgo } from "@/lib/format";
+import { formatBytes, formatDuration, formatNumber, timeAgo } from "@/lib/format";
 import { PageHeader } from "@/components/panel/page-header";
 import { PanelCard } from "@/components/panel/panel-card";
 import { StatCard } from "@/components/panel/stat-card";
@@ -78,6 +81,22 @@ function MariaDbCallout({ status }: { status?: MariaDbStatus }) {
   );
 }
 
+const QPS = [{ key: "qps", label: "Queries/s", get: (s: { db?: { qps: number } }) => s.db?.qps }];
+const CONNS = [
+  { key: "con", label: "Connected", get: (s: { db?: { threads_connected: number } }) => s.db?.threads_connected },
+  { key: "run", label: "Running", get: (s: { db?: { threads_running: number } }) => s.db?.threads_running },
+];
+
+function DbActivity() {
+  const { points } = useMetrics(900);
+  return (
+    <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <TimeChart title="Queries per second" description="Last 15 minutes" data={points} series={QPS} format={formatNumber} height={150} />
+      <TimeChart title="Connections" description="Last 15 minutes" data={points} series={CONNS} format={(n) => formatNumber(n, 0)} height={150} />
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const { data: sys } = useQuery({
     queryKey: ["system-info"],
@@ -138,6 +157,8 @@ export default function DashboardPage() {
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[118px] rounded-lg" />)
         )}
       </div>
+
+      {mdb?.installed && <DbActivity />}
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <PanelCard

@@ -5,6 +5,7 @@ mod db;
 mod error;
 mod jobs;
 mod mariadb;
+mod metrics;
 mod osinfo;
 mod state;
 mod static_files;
@@ -156,6 +157,7 @@ async fn serve(cfg: Config) -> Result<()> {
         limiter: Arc::new(auth::LoginLimiter::new(10, Duration::from_secs(15 * 60))),
     };
 
+    metrics::spawn_collector(state.db.clone(), state.mariadb.clone());
     let app = api::router(state).into_make_service_with_connect_info::<SocketAddr>();
     let addr: SocketAddr = format!("{}:{}", cfg.bind, cfg.port)
         .parse()

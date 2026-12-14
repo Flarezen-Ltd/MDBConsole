@@ -137,3 +137,65 @@ pub async fn logs(State(_st): State<AppState>, _u: AuthUser, Query(q): Query<Log
     let text = mariadb::journal(q.lines.unwrap_or(200)).await.unwrap_or_else(|e| format!("Unable to read journal: {e:#}"));
     Ok(Json(json!({ "text": text })))
 }
+
+// ---------------------------------------------------------------- monitoring
+
+pub async fn processlist(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Vec<mariadb::monitor::Process>>> {
+    Ok(Json(mariadb::monitor::processlist(&st.mariadb).await?))
+}
+
+#[derive(Deserialize)]
+pub struct KillReq {
+    id: u64,
+    /// true = KILL CONNECTION, false = KILL QUERY
+    #[serde(default)]
+    connection: bool,
+}
+
+pub async fn kill(
+    State(st): State<AppState>,
+    u: AuthUser,
+    ClientIp(ip): ClientIp,
+    Json(req): Json<KillReq>,
+) -> ApiResult<Json<Value>> {
+    mariadb::monitor::kill(&st.mariadb, req.id, req.connection).await?;
+    let what = if req.connection { "connection" } else { "query" };
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "mariadb.kill", Some(&format!("{what} {}", req.id))).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub async fn global_status(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Vec<mariadb::monitor::StatusVar>>> {
+    Ok(Json(mariadb::monitor::global_status(&st.mariadb).await?))
+}
+
+pub async fn innodb_status(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>> {
+    Ok(Json(json!({ "text": mariadb::monitor::innodb_status(&st.mariadb).await? })))
+}
+
+pub async fn slowlog(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<mariadb::slowlog::SlowReport>> {
+    Ok(Json(mariadb::slowlog::report(&st.mariadb).await?))
+}
+
+pub async fn slowlog_settings(
+    State(st): State<AppState>,
+    u: AuthUser,
+    ClientIp(ip): ClientIp,
+    Json(req): Json<mariadb::slowlog::SlowSettings>,
+) -> ApiResult<Json<mariadb::slowlog::SlowSettings>> {
+    mariadb::slowlog::update(&st.mariadb, &req).await.map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    audit(
+        &st.db,
+        Some(u.id),
+        Some(&ip.to_string()),
+        "mariadb.slowlog_settings",
+        Some(&format!("enabled={} long_query_time={}", req.enabled, req.long_query_time)),
+    )
+    .await;
+    Ok(Json(mariadb::slowlog::settings(&st.mariadb).await?))
+}
+
+pub async fn slowlog_clear(State(st): State<AppState>, u: AuthUser, ClientIp(ip): ClientIp) -> ApiResult<Json<Value>> {
+    mariadb::slowlog::clear(&st.mariadb).await?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "mariadb.slowlog_clear", None).await;
+    Ok(Json(json!({ "ok": true })))
+}

@@ -112,3 +112,93 @@ export interface MariaDbStatus {
   sql_error: string | null;
   active_job: string | null;
 }
+
+export interface DbSample {
+  qps: number;
+  tps: number;
+  select_ps: number;
+  insert_ps: number;
+  update_ps: number;
+  delete_ps: number;
+  threads_connected: number;
+  threads_running: number;
+  conn_ps: number;
+  aborted_ps: number;
+  bytes_in_ps: number;
+  bytes_out_ps: number;
+  rows_read_ps: number;
+  rows_inserted_ps: number;
+  rows_updated_ps: number;
+  rows_deleted_ps: number;
+  innodb_reads_ps: number;
+  innodb_writes_ps: number;
+  bp_hit: number;
+  bp_used_pct: number;
+  bp_dirty_pct: number;
+  slow_ps: number;
+  tmp_disk_ps: number;
+  lock_waits_ps: number;
+}
+
+export interface MetricSample {
+  ts: number;
+  cpu: number;
+  mem_used: number;
+  mem_total: number;
+  load1: number;
+  disk_r_iops: number;
+  disk_w_iops: number;
+  disk_r_bps: number;
+  disk_w_bps: number;
+  net_rx_bps: number;
+  net_tx_bps: number;
+  db?: DbSample;
+}
+
+export interface MetricSeries {
+  step: number;
+  points: MetricSample[];
+}
+
+export interface Process {
+  id: number;
+  user: string;
+  host: string;
+  db: string | null;
+  command: string;
+  time: number;
+  time_ms: number;
+  state: string | null;
+  info: string | null;
+  memory_used: number;
+  examined_rows: number;
+  internal: boolean;
+}
+
+export interface SlowSettings {
+  enabled: boolean;
+  long_query_time: number;
+  log_queries_not_using_indexes: boolean;
+  file: string;
+  file_size: number;
+}
+
+export interface SlowGroup {
+  fingerprint: string;
+  count: number;
+  total_time: number;
+  avg_time: number;
+  max_time: number;
+  avg_rows_examined: number;
+  avg_rows_sent: number;
+  last_seen: string | null;
+  sample: string;
+  db: string | null;
+}
+
+export interface SlowReport {
+  settings: SlowSettings;
+  total_entries: number;
+  truncated: boolean;
+  groups: SlowGroup[];
+}

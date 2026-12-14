@@ -77,6 +77,11 @@
   --chart-4: oklch(0.65 0.1 195);
   --chart-5: oklch(0.72 0.15 55);
   --radius: 0.5rem;
+  /* Chart categorical series (validated: CVD-safe, adjacent ΔE ≥ 20) */
+  --series-1: #0f9b6c;
+  --series-2: #257de0;
+  --series-3: #f47230;
+  --series-4: #6a4ce2;
   --sidebar: oklch(0.995 0.002 150);
   --sidebar-foreground: oklch(0.3 0.015 165);
   --sidebar-primary: oklch(0.57 0.135 160);
@@ -113,6 +118,10 @@
   --chart-3: oklch(0.87 0.15 92);
   --chart-4: oklch(0.72 0.1 195);
   --chart-5: oklch(0.76 0.14 55);
+  --series-1: #1fb47f;
+  --series-2: #3b8ff0;
+  --series-3: #e8702e;
+  --series-4: #9887ef;
   --sidebar: oklch(0.17 0.007 165);
   --sidebar-foreground: oklch(0.88 0.008 150);
   --sidebar-primary: oklch(0.74 0.15 158);

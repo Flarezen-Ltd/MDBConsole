@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod jobs;
 pub mod mariadb;
+pub mod metrics;
 pub mod system;
 
 use crate::state::AppState;
@@ -30,7 +31,16 @@ pub fn router(state: AppState) -> Router {
         .route("/mariadb/install", post(mariadb::install))
         .route("/mariadb/uninstall", post(mariadb::uninstall))
         .route("/mariadb/service", post(mariadb::service))
-        .route("/mariadb/logs", get(mariadb::logs));
+        .route("/mariadb/logs", get(mariadb::logs))
+        .route("/mariadb/processlist", get(mariadb::processlist))
+        .route("/mariadb/kill", post(mariadb::kill))
+        .route("/mariadb/global-status", get(mariadb::global_status))
+        .route("/mariadb/innodb-status", get(mariadb::innodb_status))
+        .route("/mariadb/slowlog", get(mariadb::slowlog))
+        .route("/mariadb/slowlog/settings", post(mariadb::slowlog_settings))
+        .route("/mariadb/slowlog/clear", post(mariadb::slowlog_clear))
+        .route("/metrics", get(metrics::history))
+        .route("/metrics/latest", get(metrics::latest));
 
     Router::new()
         .nest("/api", api)
