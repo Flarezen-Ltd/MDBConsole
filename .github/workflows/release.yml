@@ -19,6 +19,8 @@ jobs:
           [ "v$crate" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} != crate version v$crate"; exit 1; }
 
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22

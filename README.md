@@ -1,0 +1,236 @@
+# DB Server Manager (`mdbpanel`)
+
+A control panel for **MariaDB servers**. Install it on a fresh VPS with one command, then manage everything from the browser: install and tune MariaDB, watch live statistics, manage databases, users and the firewall, open phpMyAdmin with one click, and back up to S3 with encryption and point-in-time restore.
+
+It ships as a single static Rust binary with the web UI embedded. There is nothing else to install.
+
+## Features
+
+| Area | What you get |
+|---|---|
+| **MariaDB** | Pick a version and install it with live logs; start, stop, restart, status; Galera-ready base config |
+| **Monitoring** | QPS, reads/writes, IOPS, connections, InnoDB health, process list, slow-query log |
+| **Configuration** | Every changeable variable in a table, raw `my.cnf` editor, validation before apply, history with per-change undo |
+| **Databases & users** | Create/alter/drop databases (charset, collation, engine), users with host rules and grants |
+| **Firewall** | UFW or firewalld, lockout protection, risky changes auto-roll back unless confirmed |
+| **phpMyAdmin** | One-click sign-in (no password typing), served behind the panel's own login |
+| **Backups** | Multiple S3 destinations, full physical or logical backups on your own cron schedules, incremental binlog backups, retention, verify |
+| **Restore** | Scan S3 from a brand-new server, pick a point in time, restore one database or the whole server |
+| **Security** | Argon2 passwords, two-factor authentication (TOTP), audit log, trusted HTTPS via Let's Encrypt |
+| **Updates** | One-click self-update from GitHub Releases with checksum verification and rollback |
+
+Supported systems: **Ubuntu 22.04 / 24.04 / 26.04** and **AlmaLinux / Rocky / RHEL 8–10**, on x86_64 or aarch64. Root access and systemd are required.
+
+---
+
+## Install
+
+On a fresh server, as root:
+
+```bash
+curl -fsSL https://github.com/Flarezen-Ltd/DB-Server-Manager/releases/latest/download/install.sh | sudo bash
+```
+
+The installer:
+
+1. detects your OS and installs a few base packages,
+2. downloads the binary and verifies its SHA-256,
+3. picks a **random free port** between 20000 and 60000,
+4. creates the admin user with a random password,
+5. configures the firewall (your SSH port is detected and kept open),
+6. starts the `mdbpanel` systemd service.
+
+When it finishes it prints the panel URL, username and password. **Save the password; it is shown only once.**
+
+```
+  Panel URL : https://203.0.113.10:34567
+  Username  : admin
+  Password  : ********
+```
+
+The certificate is self-signed at first, so your browser will warn you. Accept it, or get a trusted certificate later (see [HTTPS](#https-certificate)).
+
+### Installer options
+
+Set these as environment variables, for example `curl ... | sudo MDBPANEL_PORT=40000 bash`.
+
+| Variable | Meaning |
+|---|---|
+| `MDBPANEL_PORT` | Use this port instead of a random one |
+| `MDBPANEL_VERSION` | Install a specific release such as `v1.0.0` (default: latest) |
+| `MDBPANEL_REPO` | Download from another `owner/repo` |
+| `MDBPANEL_TOKEN` | GitHub token with read access, only needed while the repository is private |
+| `MDBPANEL_BINARY` | Install from a local binary file instead of downloading |
+
+Re-running the installer on a server that already has the panel keeps the existing port and data and only replaces the binary.
+
+---
+
+## First steps
+
+1. Open the URL and sign in.
+2. Go to **MariaDB Server** and install a version. A live log shows progress.
+3. Go to **Settings** and turn on **two-factor authentication**.
+4. Go to **Backups**, create a **recovery key**, add an S3 destination and set schedules (see below).
+
+---
+
+## Day-to-day management
+
+### The panel service
+
+```bash
+systemctl status mdbpanel        # is it running?
+systemctl restart mdbpanel       # restart
+journalctl -u mdbpanel -f        # live logs
+mdbpanel info                    # show the configuration (port, data dir)
+```
+
+### Locked out?
+
+Run these on the server:
+
+```bash
+mdbpanel reset-password                      # new random password for "admin"
+mdbpanel reset-password --password 'Your-new-long-password'
+mdbpanel disable-2fa --username admin        # lost your phone and recovery codes
+```
+
+### MariaDB
+
+**MariaDB Server** page: install or remove a version, start/stop/restart, view the service log. The panel connects through the Unix socket with its own admin account (`mdbpanel_admin`); accounts starting with `mdbpanel_` are protected and hidden from the user list.
+
+**Configuration** page: edit variables in the table or edit the raw file. Every change is checked with `mariadbd --help --verbose` before it is applied, and the history lets you undo a single change.
+
+### Firewall
+
+Add and remove allow/deny rules from **Firewall**. The panel refuses changes that would lock you out of the panel or SSH. Risky changes start a 60-second countdown and are **rolled back automatically** unless you confirm, so a mistake cannot cut you off.
+
+### phpMyAdmin
+
+**phpMyAdmin → Install**, then **Open**. You are signed in with a temporary database account that is removed afterwards. phpMyAdmin listens only on `127.0.0.1` and is reachable only through the panel after you have logged in.
+
+### HTTPS certificate
+
+**Settings → HTTPS certificate**: enter a domain that points to this server and a contact email. The panel proves ownership to Let's Encrypt over port 80, opens that port in the firewall only for those few seconds, installs the certificate without a restart, and renews it automatically 30 days before it expires. Afterwards open the panel at `https://your-domain:PORT`.
+
+"Use staging" gives untrusted test certificates, useful for trying it without hitting rate limits. "Use self-signed" switches back.
+
+### Two-factor authentication
+
+**Settings → Two-factor authentication**: scan the QR code with any authenticator app (Google Authenticator, 1Password, Authy…) and confirm with a code. You get 8 one-time **recovery codes**; store them outside this server.
+
+### Audit log
+
+**Audit log** lists every sign-in (including failed ones) and every change made through the panel, with user, IP and detail. You can filter by area and search.
+
+### Updating the panel
+
+**Settings → Panel updates → Check**, then **Update**. The panel downloads the release for your architecture, verifies the checksum, tests that the new binary runs, swaps it in, and restarts itself. The previous binary is kept as `/usr/local/bin/mdbpanel.prev`:
+
+```bash
+mdbpanel rollback && systemctl restart mdbpanel
+```
+
+While the repository is private, set an access token under **Settings → Panel updates → change**.
+
+---
+
+## Backups and restore
+
+### How backups work
+
+- Data is **compressed and encrypted on the server** before it leaves it. S3 only ever sees ciphertext.
+- Encryption uses a **recovery key** (post-quantum age identity, `AGE-SECRET-KEY-PQ-1…`) that you create under **Backups**. The server keeps only the public half; the secret half is shown to you once so you can store it.
+- **Keep the recovery key somewhere safe and separate from the server. If you lose it, the backups cannot be restored. Nobody, including us, can recover it.**
+- Backup types:
+  - **Physical** (mariabackup): fastest, restores the whole server, tied to the MariaDB major version.
+  - **Logical** (SQL dumps): per-database, portable across versions.
+  - **Binlog**: uploads new binary-log files regularly for point-in-time recovery. Binlogs are never purged locally before they are uploaded.
+- **You choose every schedule** with a cron expression (server local time) and a retention rule. A common setup is binlog every 5 minutes, a physical backup nightly, and a logical backup weekly.
+- In S3 everything lives under `<prefix>mdbpanel/v1/<server-id>/`, so several servers can share one bucket.
+
+Set up: **Backups → Recovery key**, then **Destinations** (endpoint, bucket, access key, secret; use **Test**), then **Schedules**. **Verify** on a backup re-reads it from S3 and checks integrity without restoring.
+
+### Restoring
+
+**Restore** is a four-step wizard: choose the S3 destination, enter the recovery key, pick a restore point on the timeline (optionally a point in time), then type `restore` to confirm.
+
+- **Whole server (physical)** replaces the data directory. The old one is kept beside it as `/var/lib/mysql.pre-restore-<timestamp>` so nothing is lost if you change your mind.
+- **Single database (logical)** restores only the databases you select, leaving the rest untouched.
+- **Point in time** replays binlogs up to the time you choose.
+
+### Disaster recovery on a new server
+
+1. Install the panel on the new server (same command as above).
+2. **Restore → choose or add the S3 destination**; the panel lists the servers it finds there.
+3. Select the server, paste the recovery key, pick a restore point and confirm.
+
+If MariaDB is not installed, the panel installs the matching major version first. This whole flow was tested by wiping a server completely and restoring it from S3; all data and checksums matched.
+
+---
+
+## Files and locations
+
+| Path | Purpose |
+|---|---|
+| `/usr/local/bin/mdbpanel` | The binary |
+| `/etc/mdbpanel/config.toml` | Panel configuration (port, data dir) |
+| `/var/lib/mdbpanel/` | Panel database, TLS certificates, master key (`master.key`) |
+| `/etc/systemd/system/mdbpanel.service` | systemd unit |
+
+`master.key` encrypts stored secrets such as S3 credentials. Do not delete it, and do not copy it to untrusted places.
+
+### Uninstall
+
+This removes the panel only; MariaDB and your data stay. Remove MariaDB from the panel first if you want it gone.
+
+```bash
+systemctl disable --now mdbpanel
+rm -f /etc/systemd/system/mdbpanel.service /usr/local/bin/mdbpanel*
+rm -rf /etc/mdbpanel /var/lib/mdbpanel
+systemctl daemon-reload
+```
+
+Remember to remove the panel's port from your firewall afterwards.
+
+---
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| Can't reach the panel | Check `systemctl status mdbpanel` and that its port is open in the firewall and at your cloud provider |
+| Forgot the URL or port | `mdbpanel info` on the server |
+| Browser shows a certificate warning | Expected with the self-signed certificate; use [Let's Encrypt](#https-certificate) |
+| Let's Encrypt fails | The domain must point to this server and port 80 must be reachable from the internet; the error message says which |
+| A job failed | **Jobs & Logs** keeps the full log of every install, backup and restore |
+| Panel won't start after an update | `mdbpanel rollback && systemctl restart mdbpanel` |
+
+---
+
+## Development
+
+Requirements: Rust (stable), Node.js 22 and pnpm. For static musl builds without root, `cargo-zigbuild` with zig works.
+
+```bash
+# run the API locally (dev mode: no TLS, mock system actions)
+cargo run -p mdbpanel -- --config dev-data/config.toml serve
+
+# run the web UI with hot reload (proxies /api to the backend)
+cd web && pnpm install && pnpm dev
+
+# tests and checks
+cargo test -p mdbpanel
+cd web && pnpm exec tsc --noEmit && pnpm lint
+
+# production build (frontend + static binary into dist/)
+scripts/build.sh x86_64
+
+# build and deploy to a test server
+TEST_HOST=root@1.2.3.4 scripts/deploy-test.sh
+```
+
+Releases are built by GitHub Actions: push a tag such as `v1.0.1` (it must equal the version in `crates/mdbpanel/Cargo.toml`) and the workflow publishes the binaries, checksums and `install.sh`.
+
+The architecture and roadmap are in [PLAN.md](PLAN.md).
