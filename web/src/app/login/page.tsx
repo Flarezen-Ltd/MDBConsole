@@ -21,15 +21,31 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [ticket, setTicket] = useState<string | null>(null);
+  const [code, setCode] = useState("");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
     try {
-      await api.post("/auth/login", { username, password });
-      router.replace("/");
+      if (ticket) {
+        await api.post("/auth/login/2fa", { ticket, code });
+        router.replace("/");
+        return;
+      }
+      const res = await api.post<{ needs_2fa?: boolean; ticket?: string }>("/auth/login", { username, password });
+      if (res.needs_2fa && res.ticket) {
+        setTicket(res.ticket);
+        setCode("");
+      } else {
+        router.replace("/");
+      }
     } catch (err) {
+      if (ticket && err instanceof ApiError && err.message.startsWith("Sign-in expired")) {
+        setTicket(null);
+        setPassword("");
+      }
       setError(err instanceof ApiError ? err.message : "Login failed");
     } finally {
       setLoading(false);
@@ -87,32 +103,57 @@ export default function LoginPage() {
           <div className="mb-8 lg:hidden">
             <LogoMark className="size-9" />
           </div>
-          <h2 className="text-xl font-semibold tracking-tight">Sign in</h2>
-          <p className="mt-1 text-[13px] text-muted-foreground">Use the credentials printed by the installer.</p>
+          {ticket ? (
+            <>
+              <h2 className="text-xl font-semibold tracking-tight">Two-factor authentication</h2>
+              <p className="mt-1 text-[13px] text-muted-foreground">Enter the 6-digit code from your authenticator app, or a recovery code.</p>
+              <div className="mt-7 space-y-1.5">
+                <Label htmlFor="code" className="text-[13px]">
+                  Authentication code
+                </Label>
+                <Input
+                  id="code"
+                  inputMode="text"
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className="h-9 font-mono tracking-widest"
+                  placeholder="123456"
+                  autoFocus
+                  required
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="text-xl font-semibold tracking-tight">Sign in</h2>
+              <p className="mt-1 text-[13px] text-muted-foreground">Use the credentials printed by the installer.</p>
 
-          <div className="mt-7 space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="username" className="text-[13px]">
-                Username
-              </Label>
-              <Input id="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} className="h-9" required />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="password" className="text-[13px]">
-                Password
-              </Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="h-9"
-                autoFocus
-                required
-              />
-            </div>
-          </div>
+              <div className="mt-7 space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="username" className="text-[13px]">
+                    Username
+                  </Label>
+                  <Input id="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} className="h-9" required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="password" className="text-[13px]">
+                    Password
+                  </Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="h-9"
+                    autoFocus
+                    required
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
           {error && (
             <p className="mt-4 rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-[13px] text-destructive">{error}</p>
@@ -120,12 +161,24 @@ export default function LoginPage() {
 
           <Button type="submit" disabled={loading} className="mt-6 h-9 w-full">
             {loading && <Loader2 className="animate-spin" />}
-            Continue
+            {ticket ? "Verify" : "Continue"}
           </Button>
+          {ticket && (
+            <button
+              type="button"
+              onClick={() => {
+                setTicket(null);
+                setError(null);
+              }}
+              className="mt-3 w-full text-center text-xs text-muted-foreground hover:text-foreground"
+            >
+              Back to password
+            </button>
+          )}
 
           <p className="mt-6 border-t pt-4 text-xs text-muted-foreground">
-            Lost access? Run <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">mdbpanel reset-password</code> on the
-            server.
+            Lost access? Run <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">mdbpanel reset-password</code> (or{" "}
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">disable-2fa</code>) on the server.
           </p>
         </form>
       </div>

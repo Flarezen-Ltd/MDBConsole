@@ -50,16 +50,33 @@ pub async fn login(
         audit(&st.db, None, Some(&ip_s), "auth.login_failed", Some(req.username.trim())).await;
         return Err(ApiError::new(axum::http::StatusCode::UNAUTHORIZED, "Invalid username or password"));
     }
-    st.limiter.reset(ip);
     let (user_id, _) = row.unwrap();
+    let needs_2fa: i64 = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = ?").bind(user_id).fetch_one(&st.db).await?;
+    if needs_2fa != 0 {
+        // Password is right; the limiter is only cleared once the second factor passes.
+        let ticket = st.tickets.create(user_id);
+        return Ok((jar, Json(json!({ "needs_2fa": true, "ticket": ticket }))));
+    }
+    st.limiter.reset(ip);
+    finish_login(&st, jar, user_id, req.username.trim(), &ip_s, &headers).await
+}
+
+async fn finish_login(
+    st: &AppState,
+    jar: CookieJar,
+    user_id: i64,
+    username: &str,
+    ip_s: &str,
+    headers: &HeaderMap,
+) -> ApiResult<(CookieJar, Json<Value>)> {
     let ua = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok());
-    let token = auth::create_session(&st.db, user_id, st.cfg.session_hours, Some(&ip_s), ua).await?;
+    let token = auth::create_session(&st.db, user_id, st.cfg.session_hours, Some(ip_s), ua).await?;
     sqlx::query("UPDATE users SET last_login_at = ? WHERE id = ?")
         .bind(crate::util::now())
         .bind(user_id)
         .execute(&st.db)
         .await?;
-    audit(&st.db, Some(user_id), Some(&ip_s), "auth.login", None).await;
+    audit(&st.db, Some(user_id), Some(ip_s), "auth.login", None).await;
 
     let cookie = Cookie::build((SESSION_COOKIE, token))
         .http_only(true)
@@ -68,7 +85,41 @@ pub async fn login(
         .path("/")
         .max_age(time_dur(st.cfg.session_hours * 3600))
         .build();
-    Ok((jar.add(cookie), Json(json!({ "ok": true, "username": req.username.trim() }))))
+    Ok((jar.add(cookie), Json(json!({ "ok": true, "username": username }))))
+}
+
+#[derive(Deserialize)]
+pub struct Login2faReq {
+    ticket: String,
+    code: String,
+}
+
+/// Second login step: a 6-digit authenticator code or a one-time recovery code.
+pub async fn login_2fa(
+    State(st): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Json(req): Json<Login2faReq>,
+) -> ApiResult<(CookieJar, Json<Value>)> {
+    if let Some(secs) = st.limiter.blocked(ip) {
+        return Err(ApiError::too_many(format!("Too many failed attempts. Try again in {secs} seconds.")));
+    }
+    let user_id = st
+        .tickets
+        .peek(&req.ticket)
+        .ok_or_else(|| ApiError::new(axum::http::StatusCode::UNAUTHORIZED, "Sign-in expired. Enter your password again."))?;
+    let ip_s = ip.to_string();
+    if !super::security::check_second_factor(&st, user_id, &req.code).await? {
+        st.tickets.fail(&req.ticket);
+        st.limiter.record_failure(ip);
+        audit(&st.db, Some(user_id), Some(&ip_s), "auth.2fa_failed", None).await;
+        return Err(ApiError::new(axum::http::StatusCode::UNAUTHORIZED, "Invalid authentication code"));
+    }
+    st.tickets.take(&req.ticket);
+    st.limiter.reset(ip);
+    let username: String = sqlx::query_scalar("SELECT username FROM users WHERE id = ?").bind(user_id).fetch_one(&st.db).await?;
+    finish_login(&st, jar, user_id, &username, &ip_s, &headers).await
 }
 
 fn time_dur(secs: i64) -> cookie::time::Duration {

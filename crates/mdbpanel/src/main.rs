@@ -14,6 +14,8 @@ mod secrets;
 mod state;
 mod static_files;
 mod tls;
+mod totp;
+mod update;
 mod util;
 
 use anyhow::{bail, Context, Result};
@@ -67,6 +69,14 @@ enum Cmd {
         #[arg(long)]
         password: Option<String>,
     },
+    /// Turn off two-factor authentication for a user (lost phone and recovery codes)
+    #[command(name = "disable-2fa")]
+    Disable2fa {
+        #[arg(long, default_value = "admin")]
+        username: String,
+    },
+    /// Switch back to the binary kept before the last self-update
+    Rollback,
     /// Print panel configuration summary
     Info,
 }
@@ -133,6 +143,26 @@ async fn main() -> Result<()> {
             println!("Username : {username}\nPassword : {p}");
             Ok(())
         }
+        Cmd::Disable2fa { username } => {
+            let cfg = Config::load(&cfg_path)?;
+            let pool = db::open(&cfg.db_path()).await?;
+            let done = sqlx::query("UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = 0 WHERE username = ?")
+                .bind(&username)
+                .execute(&pool)
+                .await?;
+            if done.rows_affected() == 0 {
+                bail!("no such user: {username}");
+            }
+            sqlx::query("DELETE FROM recovery_codes WHERE user_id IN (SELECT id FROM users WHERE username = ?)").bind(&username).execute(&pool).await?;
+            db::audit(&pool, None, None, "auth.2fa_disabled_cli", Some(&username)).await;
+            println!("Two-factor authentication disabled for {username}");
+            Ok(())
+        }
+        Cmd::Rollback => {
+            update::rollback()?;
+            println!("Previous binary restored. Restart with: systemctl restart mdbpanel");
+            Ok(())
+        }
         Cmd::Info => {
             let cfg = Config::load(&cfg_path)?;
             println!("{}", toml::to_string_pretty(&cfg)?);
@@ -157,9 +187,18 @@ async fn serve(cfg: Config) -> Result<()> {
     let pma = pma::Pma::new(db.clone(), os.clone(), mdb.clone());
     pma.spawn_cleanup();
     let secrets = secrets::Secrets::open(&secrets::Secrets::default_path(&cfg.data_dir))?;
-    let backups = backup::Backups::new(db.clone(), mdb.clone(), secrets, jobs.clone(), &cfg.data_dir);
+    let backups = backup::Backups::new(db.clone(), mdb.clone(), secrets.clone(), jobs.clone(), &cfg.data_dir);
     backup::schedules::spawn_scheduler(backups.clone());
+    let live_tls = if cfg.tls {
+        let (cert, key) = tls::ensure_self_signed(&cfg)?;
+        Some(axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?)
+    } else {
+        None
+    };
     let state = state::AppState {
+        secrets,
+        tickets: Arc::new(auth::Tickets::default()),
+        tls: tls::TlsState { live: live_tls.clone(), challenges: Default::default() },
         backups,
         firewall: fw,
         pma,
@@ -172,6 +211,9 @@ async fn serve(cfg: Config) -> Result<()> {
     };
 
     metrics::spawn_collector(state.db.clone(), state.mariadb.clone());
+    if cfg.tls {
+        tls::spawn_renewal(state.clone());
+    }
     let app = api::router(state).into_make_service_with_connect_info::<SocketAddr>();
     let addr: SocketAddr = format!("{}:{}", cfg.bind, cfg.port)
         .parse()
@@ -184,9 +226,7 @@ async fn serve(cfg: Config) -> Result<()> {
         h2.graceful_shutdown(Some(Duration::from_secs(10)));
     });
 
-    if cfg.tls {
-        let (cert, key) = tls::ensure_self_signed(&cfg)?;
-        let tls_cfg = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?;
+    if let Some(tls_cfg) = live_tls {
         tracing::info!("mdbpanel listening on https://{addr}");
         axum_server::bind_rustls(addr, tls_cfg).handle(handle).serve(app).await?;
     } else {

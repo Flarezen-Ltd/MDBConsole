@@ -6,6 +6,8 @@ use crate::jobs::JobManager;
 use crate::mariadb::MariaDb;
 use crate::osinfo::OsInfo;
 use crate::pma::Pma;
+use crate::secrets::Secrets;
+use crate::tls::TlsState;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 
@@ -20,4 +22,7 @@ pub struct AppState {
     pub firewall: Firewall,
     pub pma: Pma,
     pub backups: Backups,
+    pub secrets: Secrets,
+    pub tickets: Arc<crate::auth::Tickets>,
+    pub tls: TlsState,
 }

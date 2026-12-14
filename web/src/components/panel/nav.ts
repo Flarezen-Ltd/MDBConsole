@@ -7,6 +7,7 @@ import {
   History,
   LayoutDashboard,
   ListChecks,
+  ScrollText,
   Settings,
   Shield,
   SlidersHorizontal,
@@ -55,6 +56,7 @@ export const NAV: NavGroup[] = [
     label: "System",
     items: [
       { href: "/jobs", label: "Jobs & Logs", icon: ListChecks },
+      { href: "/audit", label: "Audit log", icon: ScrollText },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },

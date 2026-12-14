@@ -7,6 +7,9 @@ pub mod jobs;
 pub mod mariadb;
 pub mod metrics;
 pub mod pma;
+pub mod security;
+pub mod tls;
+pub mod update;
 pub mod system;
 pub mod users;
 
@@ -24,6 +27,19 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/auth/login", post(auth::login))
+        .route("/auth/login/2fa", post(auth::login_2fa))
+        .route("/auth/2fa", get(security::twofa_status))
+        .route("/auth/2fa/setup", post(security::twofa_setup))
+        .route("/auth/2fa/enable", post(security::twofa_enable))
+        .route("/auth/2fa/disable", post(security::twofa_disable))
+        .route("/auth/2fa/recovery", post(security::twofa_recovery))
+        .route("/audit", get(security::audit_list))
+        .route("/tls", get(tls::status))
+        .route("/tls/issue", post(tls::issue))
+        .route("/tls/revert", post(tls::revert))
+        .route("/update", get(update::check))
+        .route("/update/config", post(update::config))
+        .route("/update/apply", post(update::apply))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
         .route("/auth/password", post(auth::change_password))

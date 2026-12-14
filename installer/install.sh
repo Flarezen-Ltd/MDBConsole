@@ -8,6 +8,7 @@
 #   MDBPANEL_VERSION=v0.1.0             release to download (default: latest)
 #   MDBPANEL_PORT=34567                 panel port (default: random free port 20000-60000)
 #   MDBPANEL_REPO=owner/repo            GitHub repo hosting the releases
+#   MDBPANEL_TOKEN=ghp_xxx              GitHub token, only needed while the repository is private
 set -Eeuo pipefail
 
 REPO="${MDBPANEL_REPO:-Flarezen-Ltd/DB-Server-Manager}"
@@ -67,15 +68,30 @@ if [[ -n "${MDBPANEL_BINARY:-}" ]]; then
   [[ -f "$MDBPANEL_BINARY" ]] || die "MDBPANEL_BINARY not found: $MDBPANEL_BINARY"
   install -m 0755 "$MDBPANEL_BINARY" "$BIN_PATH"
 else
-  if [[ $VERSION == latest ]]; then
-    URL="https://github.com/$REPO/releases/latest/download/mdbpanel-$ARCH-linux"
-  else
-    URL="https://github.com/$REPO/releases/download/$VERSION/mdbpanel-$ARCH-linux"
-  fi
-  info "Downloading $URL"
+  NAME="mdbpanel-$ARCH-linux"
   TMP="$(mktemp -d)"
-  curl -fsSL "$URL" -o "$TMP/mdbpanel"
-  curl -fsSL "$URL.sha256" -o "$TMP/mdbpanel.sha256"
+  if [[ -n "${MDBPANEL_TOKEN:-}" ]]; then
+    # Private repository: resolve asset ids through the API.
+    command -v python3 >/dev/null || die "python3 is required when MDBPANEL_TOKEN is set."
+    if [[ $VERSION == latest ]]; then REL_URL="https://api.github.com/repos/$REPO/releases/latest"
+    else REL_URL="https://api.github.com/repos/$REPO/releases/tags/$VERSION"; fi
+    info "Fetching release metadata ($REPO)"
+    curl -fsSL -H "Authorization: Bearer $MDBPANEL_TOKEN" -H "Accept: application/vnd.github+json" "$REL_URL" -o "$TMP/release.json"
+    asset_url() { python3 -c 'import json,sys; n=sys.argv[2]; print(next(a["url"] for a in json.load(open(sys.argv[1]))["assets"] if a["name"]==n))' "$TMP/release.json" "$1"; }
+    for f in "$NAME" "$NAME.sha256"; do
+      curl -fsSL -H "Authorization: Bearer $MDBPANEL_TOKEN" -H "Accept: application/octet-stream" "$(asset_url "$f")" -o "$TMP/$f"
+    done
+    mv "$TMP/$NAME" "$TMP/mdbpanel"; mv "$TMP/$NAME.sha256" "$TMP/mdbpanel.sha256"
+  else
+    if [[ $VERSION == latest ]]; then
+      URL="https://github.com/$REPO/releases/latest/download/$NAME"
+    else
+      URL="https://github.com/$REPO/releases/download/$VERSION/$NAME"
+    fi
+    info "Downloading $URL"
+    curl -fsSL "$URL" -o "$TMP/mdbpanel"
+    curl -fsSL "$URL.sha256" -o "$TMP/mdbpanel.sha256"
+  fi
   (cd "$TMP" && echo "$(cut -d' ' -f1 mdbpanel.sha256)  mdbpanel" | sha256sum -c --quiet) || die "Checksum mismatch"
   install -m 0755 "$TMP/mdbpanel" "$BIN_PATH"
   rm -rf "$TMP"

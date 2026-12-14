@@ -1,0 +1,57 @@
+name: Release
+# Push a tag such as v1.0.1 (it must match the version in crates/mdbpanel/Cargo.toml).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches crate version
+        run: |
+          crate="$(sed -nE 's/^version = "([^"]+)".*/\1/p' crates/mdbpanel/Cargo.toml | head -1)"
+          [ "v$crate" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} != crate version v$crate"; exit 1; }
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Build frontend
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Install zig + cargo-zigbuild
+        run: |
+          pip install ziglang
+          cargo install cargo-zigbuild --locked
+      - name: Test
+        run: cargo test -p mdbpanel
+      - name: Build static binaries
+        run: |
+          mkdir -p dist
+          for arch in x86_64 aarch64; do
+            cargo zigbuild --release --target "$arch-unknown-linux-musl" -p mdbpanel
+            cp "target/$arch-unknown-linux-musl/release/mdbpanel" "dist/mdbpanel-$arch-linux"
+            (cd dist && sha256sum "mdbpanel-$arch-linux" > "mdbpanel-$arch-linux.sha256")
+          done
+          cp installer/install.sh dist/install.sh
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

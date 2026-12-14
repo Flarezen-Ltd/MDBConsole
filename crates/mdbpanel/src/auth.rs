@@ -184,6 +184,46 @@ impl LoginLimiter {
     }
 }
 
+/// Short-lived tickets handed out after a correct password when 2FA is required.
+/// The ticket is the only thing the second step accepts; it dies after 5 wrong codes.
+#[derive(Default)]
+pub struct Tickets {
+    inner: Mutex<HashMap<String, (i64, Instant, u32)>>,
+}
+
+const TICKET_TTL: Duration = Duration::from_secs(5 * 60);
+const TICKET_MAX_TRIES: u32 = 5;
+
+impl Tickets {
+    pub fn create(&self, user_id: i64) -> String {
+        let t = random_token::<24>();
+        let mut m = self.inner.lock().unwrap();
+        m.retain(|_, (_, at, _)| at.elapsed() < TICKET_TTL);
+        m.insert(t.clone(), (user_id, Instant::now(), 0));
+        t
+    }
+
+    pub fn peek(&self, ticket: &str) -> Option<i64> {
+        let m = self.inner.lock().unwrap();
+        m.get(ticket).filter(|(_, at, _)| at.elapsed() < TICKET_TTL).map(|(u, _, _)| *u)
+    }
+
+    /// Count a wrong code; burns the ticket after too many.
+    pub fn fail(&self, ticket: &str) {
+        let mut m = self.inner.lock().unwrap();
+        if let Some(e) = m.get_mut(ticket) {
+            e.2 += 1;
+            if e.2 >= TICKET_MAX_TRIES {
+                m.remove(ticket);
+            }
+        }
+    }
+
+    pub fn take(&self, ticket: &str) {
+        self.inner.lock().unwrap().remove(ticket);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +234,20 @@ mod tests {
         assert!(verify_password("s3cret!", &h));
         assert!(!verify_password("wrong", &h));
         assert!(!verify_password("s3cret!", "garbage"));
+    }
+
+    #[test]
+    fn ticket_burns_after_failures() {
+        let t = Tickets::default();
+        let id = t.create(7);
+        assert_eq!(t.peek(&id), Some(7));
+        for _ in 0..TICKET_MAX_TRIES {
+            t.fail(&id);
+        }
+        assert_eq!(t.peek(&id), None);
+        let id = t.create(7);
+        t.take(&id);
+        assert_eq!(t.peek(&id), None);
     }
 
     #[test]
