@@ -7,8 +7,8 @@ const geistSans = Geist({ variable: "--font-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "MariaDB Panel",
-  description: "MariaDB server management, backup & restore",
+  title: { default: "MDBConsole", template: "%s · MDBConsole" },
+  description: "MariaDB Management Console — monitor, manage, replicate, recover.",
   robots: { index: false, follow: false },
 };
 

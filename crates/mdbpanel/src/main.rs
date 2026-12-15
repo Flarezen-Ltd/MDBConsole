@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(Parser)]
-#[command(name = "mdbpanel", version, about = "MariaDB server control panel")]
+#[command(name = "mdbpanel", version, about = "MDBConsole — MariaDB Management Console")]
 struct Cli {
     /// Path to config file (default: /etc/mdbpanel/config.toml or $MDBPANEL_CONFIG)
     #[arg(long, global = true)]

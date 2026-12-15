@@ -152,8 +152,8 @@ mod tests {
 
     #[test]
     fn uri_and_qr() {
-        let u = otpauth_uri("ABC", "admin", "DB Server Manager");
-        assert!(u.starts_with("otpauth://totp/DB%20Server%20Manager:admin?secret=ABC"));
+        let u = otpauth_uri("ABC", "admin", "MDBConsole");
+        assert!(u.starts_with("otpauth://totp/MDBConsole:admin?secret=ABC"));
         assert!(qr_svg(&u).unwrap().contains("<svg"));
     }
 }

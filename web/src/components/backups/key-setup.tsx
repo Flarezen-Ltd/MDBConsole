@@ -21,7 +21,7 @@ function ShowOnce({ secret, serverId, onDone }: { secret: string; serverId: stri
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   const download = () => {
-    const body = `# DB Server Manager — backup recovery key\n# Server: ${serverId}\n# Created: ${new Date().toISOString()}\n# Keep this file safe. Without it, backups cannot be restored.\n${secret}\n`;
+    const body = `# MDBConsole — backup recovery key\n# Server: ${serverId}\n# Created: ${new Date().toISOString()}\n# Keep this file safe. Without it, backups cannot be restored.\n${secret}\n`;
     const url = URL.createObjectURL(new Blob([body], { type: "text/plain" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: `mdbpanel-recovery-key-${serverId.slice(0, 8)}.txt` });
     a.click();

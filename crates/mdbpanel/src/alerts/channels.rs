@@ -284,7 +284,7 @@ async fn send_email(c: &EmailCfg, m: &Message) -> Result<()> {
     s.cmd("DATA", &[354]).await?;
     let subject = format!("[{}] {}", if m.status == "resolved" { "RESOLVED".to_string() } else { m.severity.to_uppercase() }, header_safe(&m.title));
     let msg = format!(
-        "From: DB Server Manager <{}>\r\nTo: {}\r\nSubject: =?UTF-8?B?{}?=\r\nDate: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n.",
+        "From: MDBConsole <{}>\r\nTo: {}\r\nSubject: =?UTF-8?B?{}?=\r\nDate: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n.",
         c.from.trim(),
         c.to.iter().map(|t| t.trim()).collect::<Vec<_>>().join(", "),
         base64::engine::general_purpose::STANDARD.encode(subject),

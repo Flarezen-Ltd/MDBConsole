@@ -207,7 +207,7 @@ fn message(rule: &str, severity: &str, status: &str, title: String, body: String
 }
 
 pub async fn send_test(_st: &AppState, config: &Config) -> Result<()> {
-    config.send(&message("test", "info", "test", "Test notification".into(), "If you can read this, notifications from DB Server Manager reach you.".into())).await
+    config.send(&message("test", "info", "test", "Test notification".into(), "If you can read this, notifications from MDBConsole reach you.".into())).await
 }
 
 // ------------------------------------------------------------ checks

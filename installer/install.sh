@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mdbpanel installer — MariaDB server control panel.
+# MDBConsole installer — MariaDB Management Console (installs the `mdbpanel` service).
 #
 #   curl -fsSL <release-url>/install.sh | sudo bash
 #
@@ -151,7 +151,7 @@ ok "Firewall active"
 # ---------------------------------------------------------------- systemd
 cat >"$UNIT_FILE" <<UNIT
 [Unit]
-Description=mdbpanel - MariaDB server control panel
+Description=MDBConsole - MariaDB Management Console (mdbpanel)
 After=network-online.target
 Wants=network-online.target
 
@@ -182,7 +182,7 @@ PUBLIC_IP="$(curl -fs4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"
 [[ -z $PUBLIC_IP ]] && PUBLIC_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')"
 
 echo
-echo "${c_bold}${c_green}  MariaDB Panel installed successfully!${c_reset}"
+echo "${c_bold}${c_green}  MDBConsole installed successfully!${c_reset}"
 echo "  ──────────────────────────────────────────────"
 echo "  Panel URL : ${c_bold}https://${PUBLIC_IP}:${PORT}${c_reset}"
 if [[ -n $ADMIN_PASS ]]; then
@@ -192,6 +192,7 @@ else
   echo "  Login     : existing credentials (reset with: mdbpanel reset-password)"
 fi
 echo "  ──────────────────────────────────────────────"
+echo "  Monitor. Manage. Replicate. Recover."
 echo "  The certificate is self-signed; your browser will ask you to accept it."
 echo "  Save these credentials now — the password is not shown again."
 echo

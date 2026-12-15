@@ -1,6 +1,15 @@
-# DB Server Manager (`mdbpanel`)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/mdbconsole-dark.webp">
+    <img src="assets/mdbconsole-light.webp" alt="MDBConsole" width="420">
+  </picture>
+</p>
 
-A control panel for **MariaDB servers**. Install it on a fresh VPS with one command, then manage everything from the browser: install and tune MariaDB, watch live statistics, manage databases, users and the firewall, open phpMyAdmin with one click, and back up to S3 with encryption and point-in-time restore.
+<p align="center"><strong>MariaDB Management Console</strong><br>Run production databases with confidence.<br><em>Monitor. Manage. Replicate. Recover.</em></p>
+
+# MDBConsole
+
+MDBConsole is a management console for **MariaDB servers** (the service and command-line tool are called `mdbpanel`). Install it on a fresh VPS with one command, then manage everything from the browser: install and tune MariaDB, watch live statistics, manage databases, users and the firewall, open phpMyAdmin with one click, and back up to S3 with encryption and point-in-time restore.
 
 It ships as a single static Rust binary with the web UI embedded. There is nothing else to install.
 

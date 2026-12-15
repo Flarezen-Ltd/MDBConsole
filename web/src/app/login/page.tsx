@@ -2,18 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, CloudUpload, Loader2, ShieldCheck } from "lucide-react";
+import { Activity, CloudUpload, GitFork, Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LogoMark } from "@/components/panel/logo";
+import { Wordmark } from "@/components/panel/logo";
 import { api, ApiError } from "@/lib/api";
 
 const highlights = [
-  { icon: Activity, title: "Live insight", text: "QPS, reads/writes, slow queries and InnoDB health." },
-  { icon: CloudUpload, title: "Encrypted backups", text: "S3 snapshots + binlog increments, point-in-time restore." },
-  { icon: ShieldCheck, title: "Locked down", text: "Firewall, users and host-level access in one place." },
+  { icon: Activity, title: "Monitor", text: "QPS, reads/writes, slow queries and InnoDB health, live." },
+  { icon: ShieldCheck, title: "Manage", text: "Databases, users, config, firewall and phpMyAdmin in one place." },
+  { icon: GitFork, title: "Replicate", text: "GTID replicas and Galera multi-master clusters in a few clicks." },
+  { icon: CloudUpload, title: "Recover", text: "Encrypted S3 backups with point-in-time restore." },
 ];
+
 
 export default function LoginPage() {
   const router = useRouter();
@@ -60,17 +62,14 @@ export default function LoginPage() {
         <div className="absolute -top-40 -left-32 size-[520px] rounded-full bg-[oklch(0.6_0.14_162)] opacity-25 blur-[120px]" />
         <div className="absolute -right-24 -bottom-40 size-[440px] rounded-full bg-[oklch(0.85_0.16_95)] opacity-15 blur-[120px]" />
 
-        <div className="relative flex items-center gap-2.5">
-          <LogoMark />
-          <span className="text-sm font-semibold tracking-tight">
-            DB Server <span className="font-normal text-white/60">Manager</span>
-          </span>
+        <div className="relative">
+          <Wordmark on="dark" className="h-9" />
         </div>
 
         <div className="relative my-auto max-w-md">
           <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs text-white/70">
             <span className="size-1.5 rounded-full bg-[oklch(0.85_0.17_120)]" />
-            MariaDB control panel
+            MariaDB Management Console
           </p>
           <h1 className="text-3xl leading-tight font-semibold tracking-tight">
             Run production databases
@@ -94,14 +93,14 @@ export default function LoginPage() {
           </ul>
         </div>
 
-        <p className="relative text-xs text-white/40">Install · Monitor · Tune · Backup · Restore</p>
+        <p className="relative text-xs text-white/40">Monitor. Manage. Replicate. Recover.</p>
       </div>
 
       {/* Form */}
       <div className="flex items-center justify-center p-6 sm:p-10">
         <form onSubmit={onSubmit} className="w-full max-w-[360px]">
           <div className="mb-8 lg:hidden">
-            <LogoMark className="size-9" />
+            <Wordmark className="h-8" />
           </div>
           {ticket ? (
             <>
@@ -127,7 +126,7 @@ export default function LoginPage() {
           ) : (
             <>
               <h2 className="text-xl font-semibold tracking-tight">Sign in</h2>
-              <p className="mt-1 text-[13px] text-muted-foreground">Use the credentials printed by the installer.</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">Sign in to MDBConsole with the credentials printed by the installer.</p>
 
               <div className="mt-7 space-y-4">
                 <div className="space-y-1.5">

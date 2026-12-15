@@ -12,7 +12,7 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-const ISSUER: &str = "DB Server Manager";
+const ISSUER: &str = "MDBConsole";
 const RECOVERY_COUNT: usize = 8;
 
 /// Checks a TOTP code (single use per 30 s step) or a recovery code (single use).

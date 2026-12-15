@@ -6,7 +6,7 @@ fn main() {
         std::fs::create_dir_all(&out).expect("create web/out");
         std::fs::write(
             out.join("index.html"),
-            "<!doctype html><title>mdbpanel</title><p>Frontend not built. Run <code>pnpm build</code> in <code>web/</code>.</p>",
+            "<!doctype html><title>MDBConsole</title><p>Frontend not built. Run <code>pnpm build</code> in <code>web/</code>.</p>",
         )
         .ok();
     }
