@@ -14,6 +14,8 @@ It ships as a single static Rust binary with the web UI embedded. There is nothi
 | **Databases & users** | Create/alter/drop databases (charset, collation, engine), users with host rules and grants |
 | **Firewall** | UFW or firewalld, lockout protection, risky changes auto-roll back unless confirmed |
 | **phpMyAdmin** | One-click sign-in (no password typing), served behind the panel's own login |
+| **Replication** | One-click GTID master/replica: pair two servers with a token, live read-only copy, pause/resume, promote |
+| **Galera cluster** | Multi-master cluster: create, join with a token, status, leave, recovery |
 | **Backups** | Multiple S3 destinations, full physical or logical backups on your own cron schedules, incremental binlog backups, retention, verify |
 | **Restore** | Scan S3 from a brand-new server, pick a point in time, restore one database or the whole server |
 | **Security** | Argon2 passwords, two-factor authentication (TOTP), audit log, trusted HTTPS via Let's Encrypt |
@@ -119,6 +121,27 @@ Add and remove allow/deny rules from **Firewall**. The panel refuses changes tha
 ### Two-factor authentication
 
 **Settings → Two-factor authentication**: scan the QR code with any authenticator app (Google Authenticator, 1Password, Authy…) and confirm with a code. You get 8 one-time **recovery codes**; store them outside this server.
+
+### Replication (master/replica)
+
+**Replication** page. On the server that holds the data (the primary) create a **pairing token**; on the second server paste it under **Connect to a primary** and type `replicate`.
+
+- The replica receives a consistent snapshot of the primary over HTTPS (pinned to the primary's certificate), then follows it live. Replicas are **read-only**.
+- The primary creates a replication-only account limited to the replica's IP and opens the database port for that IP only.
+- The replica uses its own GTID domain for local administrative writes, so a user created on the replica can't break replication.
+- **Pause / Resume** controls the stream. **Promote to primary** detaches a replica and makes it writable, for example when the primary is lost.
+- Replication traffic itself is not encrypted by MariaDB; use a private network or VPN between the servers when you can.
+
+### Galera cluster (multi-master)
+
+**Galera Cluster** page. On the first server choose **Create a new cluster** (its data becomes the cluster's data, MariaDB restarts once). On that node create a token under **Add a node**, then on each further server paste it under **Join an existing cluster** and type `join`.
+
+- The panel installs the Galera packages, opens ports 3306/4567/4568/4444 only to the other nodes, and copies the data with mariabackup.
+- A joining server's own data is **replaced**. It is first moved aside (`/var/lib/mysql.pre-galera-<time>`) and put back automatically if joining fails.
+- Every node accepts writes. Use **three or more nodes** for production: with two, a network split makes both sides stop writing.
+- **Leave the cluster** turns a node back into a normal standalone server. **Recover after a full outage** restarts the cluster from the node that was stopped last.
+- Galera needs InnoDB tables with primary keys.
+- Backups: run them on one node only; a restore on a clustered node should be done by leaving the cluster first.
 
 ### Audit log
 

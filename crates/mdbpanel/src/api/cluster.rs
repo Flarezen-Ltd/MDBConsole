@@ -181,3 +181,91 @@ pub async fn node_snapshot(State(st): State<AppState>, ClientIp(ip): ClientIp, Q
         .body(Body::from_stream(tokio_util::io::ReaderStream::new(stdout)))
         .map_err(|e| ApiError::bad_request(e.to_string()))?)
 }
+
+// ------------------------------------------------------------ Galera
+
+pub async fn galera_status(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>> {
+    let mut v = cluster::galera::status(&st).await.map_err(bad)?;
+    v["active_job"] = json!(st.jobs.running_of_kind(cluster::galera::JOB_KIND).await?);
+    v["address_guess"] = json!(cluster::guess_address());
+    Ok(Json(v))
+}
+
+#[derive(Deserialize)]
+pub struct BootstrapReq {
+    cluster_name: String,
+    address: String,
+    confirm: String,
+}
+
+pub async fn galera_bootstrap(State(st): State<AppState>, u: AuthUser, ClientIp(ip): ClientIp, Json(req): Json<BootstrapReq>) -> ApiResult<Json<Value>> {
+    if req.confirm != "bootstrap" {
+        return Err(ApiError::bad_request("Type 'bootstrap' to confirm"));
+    }
+    if cluster::role(&st).await != "standalone" {
+        return Err(ApiError::bad_request("This server already takes part in replication or a cluster"));
+    }
+    let st2 = st.clone();
+    let id = st
+        .jobs
+        .spawn(cluster::galera::JOB_KIND, "Create Galera cluster", true, move |ctx| cluster::galera::bootstrap(st2, ctx, req.cluster_name, req.address))
+        .await
+        .map_err(|e| ApiError::conflict(e.to_string()))?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "cluster.galera_bootstrap", None).await;
+    Ok(Json(json!({ "job_id": id })))
+}
+
+#[derive(Deserialize)]
+pub struct GaleraJoinReq {
+    token: String,
+    confirm: String,
+}
+
+pub async fn galera_join(State(st): State<AppState>, u: AuthUser, ClientIp(ip): ClientIp, Json(req): Json<GaleraJoinReq>) -> ApiResult<Json<Value>> {
+    if req.confirm != "join" {
+        return Err(ApiError::bad_request("Type 'join' to confirm"));
+    }
+    if cluster::role(&st).await != "standalone" {
+        return Err(ApiError::bad_request("This server already takes part in replication or a cluster"));
+    }
+    let token = Token::decode(&req.token).map_err(bad)?;
+    if token.p != "galera" {
+        return Err(ApiError::bad_request("This token was not created for joining a Galera cluster"));
+    }
+    let st2 = st.clone();
+    let id = st
+        .jobs
+        .spawn(cluster::galera::JOB_KIND, "Join Galera cluster", true, move |ctx| cluster::galera::join_cluster(st2, ctx, token))
+        .await
+        .map_err(|e| ApiError::conflict(e.to_string()))?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "cluster.galera_join", None).await;
+    Ok(Json(json!({ "job_id": id })))
+}
+
+pub async fn galera_leave(State(st): State<AppState>, u: AuthUser, ClientIp(ip): ClientIp, Json(req): Json<ConfirmReq>) -> ApiResult<Json<Value>> {
+    if req.confirm != "leave" {
+        return Err(ApiError::bad_request("Type 'leave' to confirm"));
+    }
+    let st2 = st.clone();
+    let id = st
+        .jobs
+        .spawn(cluster::galera::JOB_KIND, "Leave Galera cluster", true, move |ctx| cluster::galera::leave(st2, ctx))
+        .await
+        .map_err(|e| ApiError::conflict(e.to_string()))?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "cluster.galera_leave", None).await;
+    Ok(Json(json!({ "job_id": id })))
+}
+
+pub async fn galera_recover(State(st): State<AppState>, u: AuthUser, ClientIp(ip): ClientIp, Json(req): Json<ConfirmReq>) -> ApiResult<Json<Value>> {
+    if req.confirm != "bootstrap" {
+        return Err(ApiError::bad_request("Type 'bootstrap' to confirm"));
+    }
+    let st2 = st.clone();
+    let id = st
+        .jobs
+        .spawn(cluster::galera::JOB_KIND, "Restart cluster from this node", true, move |ctx| cluster::galera::force_bootstrap(st2, ctx))
+        .await
+        .map_err(|e| ApiError::conflict(e.to_string()))?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "cluster.galera_recover", None).await;
+    Ok(Json(json!({ "job_id": id })))
+}

@@ -413,7 +413,7 @@ impl Backups {
 
     /// The restored `mysql` schema came from another server: re-create the
     /// panel's admin account with this panel's secret (root uses unix_socket).
-    async fn repair_panel_admin(&self, ctx: &JobCtx) -> Result<()> {
+    pub async fn repair_panel_admin(&self, ctx: &JobCtx) -> Result<()> {
         self.repair_panel_admin_inner(ctx).await?;
         self.drop_stale_pma_accounts(ctx).await;
         Ok(())
