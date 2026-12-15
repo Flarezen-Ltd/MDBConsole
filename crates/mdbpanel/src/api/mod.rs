@@ -1,3 +1,4 @@
+pub mod alerts;
 pub mod auth;
 pub mod backups;
 pub mod cluster;
@@ -48,6 +49,15 @@ pub fn router(state: AppState) -> Router {
         .route("/cluster/galera/recover", post(cluster::galera_recover))
         .route("/cluster/node/join", post(cluster::node_join))
         .route("/cluster/node/snapshot", get(cluster::node_snapshot))
+        .route("/alerts", get(alerts::overview))
+        .route("/alerts/history", get(alerts::history))
+        .route("/alerts/settings", post(alerts::save_settings))
+        .route("/alerts/mute", post(alerts::mute))
+        .route("/alerts/channels", post(alerts::channel_create))
+        .route("/alerts/channels/test", post(alerts::test_config))
+        .route("/alerts/channels/{id}", post(alerts::channel_update).delete(alerts::channel_delete))
+        .route("/alerts/channels/{id}/test", post(alerts::test_saved))
+        .route("/alerts/channels/{id}/test-edit", post(alerts::test_edit))
         .route("/audit", get(security::audit_list))
         .route("/tls", get(tls::status))
         .route("/tls/issue", post(tls::issue))

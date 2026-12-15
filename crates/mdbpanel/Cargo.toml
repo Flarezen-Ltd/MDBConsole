@@ -41,10 +41,12 @@ sysinfo = "0.40.5"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }
 tokio-util = { version = "0.7.20", features = ["io", "io-util"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 toml = "1.2.3"
 tower-http = { version = "0.7.1", features = ["trace", "compression-gzip", "set-header"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+webpki-roots = "1"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 x509-parser = "0.18.1"
 zstd = "0.14.5"

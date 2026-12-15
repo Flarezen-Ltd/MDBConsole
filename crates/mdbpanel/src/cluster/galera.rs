@@ -276,7 +276,10 @@ pub async fn join(st: &AppState, caller: std::net::IpAddr) -> Result<Value> {
         let me = path.lines().find_map(|l| l.strip_prefix("wsrep_node_address = ")).unwrap_or("").to_string();
         write_cnf(&st.mariadb, &render_cnf(&provider, &cluster, &list, &me, &hostname(), &sst))?;
     }
-    Ok(json!({ "cluster": cluster, "nodes": existing, "your_address": peer, "sst_password": sst }))
+    // The panel's own database account is part of the replicated data, so every node must use
+    // the same password for it. The joining node adopts this one.
+    let admin_password = st.mariadb.admin_credentials().map(|c| c.1).map_err(|e| anyhow!("{e}"))?;
+    Ok(json!({ "cluster": cluster, "nodes": existing, "your_address": peer, "sst_password": sst, "admin_password": admin_password }))
 }
 
 // ------------------------------------------------------------ joining node
@@ -304,6 +307,7 @@ pub async fn join_cluster(st: AppState, ctx: JobCtx, token: Token) -> Result<()>
     let cluster = clean_name(info["cluster"].as_str().unwrap_or(""))?;
     let me = clean_host(info["your_address"].as_str().unwrap_or(""))?;
     let sst = info["sst_password"].as_str().ok_or_else(|| anyhow!("no state-transfer secret received"))?.to_string();
+    let admin_password = info["admin_password"].as_str().ok_or_else(|| anyhow!("no panel account secret received"))?.to_string();
     let mut list: Vec<String> = info["nodes"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
     if list.is_empty() {
         list.push(token.host());
@@ -341,8 +345,12 @@ pub async fn join_cluster(st: AppState, ctx: JobCtx, token: Token) -> Result<()>
         write_cnf(&st.mariadb, &render_cnf(&provider, &cluster, &list, &me, &hostname(), &sst))?;
         crate::mariadb::service_control(crate::mariadb::ServiceAction::Start).await.context("MariaDB did not start. The data transfer log is in journalctl -u mariadb")?;
         wait_synced(&st, &ctx, 2, 600).await?;
-        ctx.step(90, "Re-creating the panel's database account on the copied data").await;
-        st.backups.repair_panel_admin(&ctx).await
+        ctx.step(90, "Adopting the cluster's panel database account").await;
+        // The copied data already contains the panel's account with the cluster's password.
+        // Re-creating it here would change that password on every node.
+        st.mariadb.save_admin_secret(&admin_password)?;
+        st.mariadb.reset_pool().await;
+        st.mariadb.pool().await.map(|_| ()).context("the panel cannot log in to the copied data with the cluster's account")
     }
     .await;
     if let Err(e) = joined {

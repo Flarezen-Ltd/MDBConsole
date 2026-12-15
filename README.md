@@ -16,6 +16,7 @@ It ships as a single static Rust binary with the web UI embedded. There is nothi
 | **phpMyAdmin** | One-click sign-in (no password typing), served behind the panel's own login |
 | **Replication** | One-click GTID master/replica: pair two servers with a token, live read-only copy, pause/resume, promote |
 | **Galera cluster** | Multi-master cluster: create, join with a token, status, leave, recovery |
+| **Alerts** | Email, webhook (Slack/Discord/JSON) and Telegram notifications for failed or overdue backups, MariaDB down, disk, replication, Galera, certificates and sign-in abuse |
 | **Backups** | Multiple S3 destinations, full physical or logical backups on your own cron schedules, incremental binlog backups, retention, verify |
 | **Restore** | Scan S3 from a brand-new server, pick a point in time, restore one database or the whole server |
 | **Security** | Argon2 passwords, two-factor authentication (TOTP), audit log, trusted HTTPS via Let's Encrypt |
@@ -142,6 +143,16 @@ Add and remove allow/deny rules from **Firewall**. The panel refuses changes tha
 - **Leave the cluster** turns a node back into a normal standalone server. **Recover after a full outage** restarts the cluster from the node that was stopped last.
 - Galera needs InnoDB tables with primary keys.
 - Backups: run them on one node only; a restore on a clustered node should be done by leaving the cluster first.
+
+### Alerts and notifications
+
+**Alerts** page. Add at least one **channel**, then choose what to watch.
+
+- **Channels:** email (SMTP with STARTTLS, TLS or none), a webhook (generic JSON, Slack or Discord format) or Telegram. Each has a minimum severity, an on/off switch and a **Send test** button. Passwords, tokens and webhook URLs are stored encrypted and never shown again.
+- **What is watched:** failed jobs (backups, restores, certificate renewals, updates), **overdue backup schedules** (catches silent failures), MariaDB down, disk filling up, connections near the limit, replication stopped or lagging, Galera node not healthy, certificate about to expire, and bursts of failed sign-ins. Thresholds are adjustable.
+- A problem must last about a minute before it is reported, and you get a **Resolved** message when it clears. Ongoing problems repeat every few hours (configurable). A failing job notifies at most once per hour per kind of job.
+- **Mute** notifications for 1, 8 or 24 hours during planned maintenance; alerts are still recorded in the history.
+- Alerts are sent by the server itself, so they cannot report that the whole server (or the panel) is down. For that, add an external uptime check on the panel port.
 
 ### Audit log
 

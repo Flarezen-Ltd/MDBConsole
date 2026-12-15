@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bell,
   AppWindow,
   Boxes,
   CloudUpload,
@@ -59,6 +60,7 @@ export const NAV: NavGroup[] = [
   {
     label: "System",
     items: [
+      { href: "/alerts", label: "Alerts", icon: Bell },
       { href: "/jobs", label: "Jobs & Logs", icon: ListChecks },
       { href: "/audit", label: "Audit log", icon: ScrollText },
       { href: "/settings", label: "Settings", icon: Settings },

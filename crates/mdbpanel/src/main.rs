@@ -1,3 +1,4 @@
+mod alerts;
 mod api;
 mod auth;
 mod backup;
@@ -212,6 +213,7 @@ async fn serve(cfg: Config) -> Result<()> {
     };
 
     metrics::spawn_collector(state.db.clone(), state.mariadb.clone());
+    alerts::spawn_evaluator(state.clone());
     if cfg.tls {
         tls::spawn_renewal(state.clone());
     }
