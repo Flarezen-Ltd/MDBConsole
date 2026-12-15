@@ -458,7 +458,7 @@ impl Backups {
     }
 
     /// After a restore the binlog sequence restarts; continue in a new folder.
-    async fn new_epoch(&self) -> Result<()> {
+    pub async fn new_epoch(&self) -> Result<()> {
         let id = uuid::Uuid::new_v4().to_string();
         crate::db::set_setting(&self.db, "server.uuid", &id).await?;
         sqlx::query("DELETE FROM binlog_uploads").execute(&self.db).await?;

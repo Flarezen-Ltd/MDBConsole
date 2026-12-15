@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod backups;
+pub mod cluster;
 pub mod config;
 pub mod databases;
 pub mod firewall;
@@ -33,6 +34,15 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/2fa/enable", post(security::twofa_enable))
         .route("/auth/2fa/disable", post(security::twofa_disable))
         .route("/auth/2fa/recovery", post(security::twofa_recovery))
+        .route("/cluster/replication", get(cluster::replication_status))
+        .route("/cluster/token", post(cluster::create_token))
+        .route("/cluster/replica/connect", post(cluster::replica_connect))
+        .route("/cluster/replica/stop", post(cluster::replica_stop))
+        .route("/cluster/replica/start", post(cluster::replica_start))
+        .route("/cluster/replica/promote", post(cluster::replica_promote))
+        .route("/cluster/primary/revoke", post(cluster::revoke))
+        .route("/cluster/node/join", post(cluster::node_join))
+        .route("/cluster/node/snapshot", get(cluster::node_snapshot))
         .route("/audit", get(security::audit_list))
         .route("/tls", get(tls::status))
         .route("/tls/issue", post(tls::issue))

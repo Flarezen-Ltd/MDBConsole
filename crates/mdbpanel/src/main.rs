@@ -1,6 +1,7 @@
 mod api;
 mod auth;
 mod backup;
+mod cluster;
 mod config;
 mod db;
 mod error;
