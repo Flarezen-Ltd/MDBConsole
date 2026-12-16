@@ -8,6 +8,11 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-16
+
+### Fixed
+- Sign-in page: the password box has a placeholder, a show/hide button and a light/dark/system theme switch, and "Lost access?" now links to the guide for resetting a password or turning off two-factor authentication.
+
 ## [1.5.0] - 2026-12-16
 
 ### Added
@@ -96,6 +101,7 @@ First release.
 - Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
 
 [Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...HEAD
+[1.5.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.3.0...v1.4.0
