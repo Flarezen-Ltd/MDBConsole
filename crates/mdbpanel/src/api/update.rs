@@ -9,8 +9,14 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-pub async fn check(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>> {
-    let info: UpdateInfo = update::check(&st).await;
+#[derive(Deserialize)]
+pub struct CheckQ {
+    #[serde(default)]
+    refresh: bool,
+}
+
+pub async fn check(State(st): State<AppState>, _u: AuthUser, axum::extract::Query(q): axum::extract::Query<CheckQ>) -> ApiResult<Json<Value>> {
+    let info: UpdateInfo = update::check(&st, q.refresh).await;
     let job = st.jobs.running_of_kind(JOB_KIND).await?;
     let mut v = serde_json::to_value(info).unwrap_or_default();
     v["active_job"] = json!(job);
@@ -44,4 +50,10 @@ pub async fn apply(State(st): State<AppState>, u: AuthUser, ClientIp(ip): Client
         .map_err(|e| ApiError::conflict(e.to_string()))?;
     audit(&st.db, Some(u.id), Some(&ip.to_string()), "update.apply", None).await;
     Ok(Json(json!({ "job_id": id })))
+}
+
+/// The person has read what is new after an update.
+pub async fn seen(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>> {
+    update::dismiss_whats_new(&st).await?;
+    Ok(Json(json!({ "ok": true })))
 }

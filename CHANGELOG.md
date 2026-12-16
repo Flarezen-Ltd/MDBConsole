@@ -1,0 +1,80 @@
+# Changelog
+
+All notable changes to MDBConsole. The newest release is first. Each release's notes on GitHub and
+in the in-app update screen are taken from the matching section below.
+
+Format: `## [version] - date`, with the groups **Added**, **Changed**, **Fixed** and **Security**.
+Changes that are not released yet go under **Unreleased**.
+
+## [Unreleased]
+
+### Added
+- Sign in with **email and password**. New installs ask for the administrator's email (or read `MDBPANEL_ADMIN_EMAIL`); people are added by email under Team & roles.
+- Accounts created before this change sign in with their username once, then are asked to add an email address.
+- The in-app update screen shows the **full changelog of every release you would install**, an update banner for administrators, and a **"What's new"** notice after an update.
+- `CHANGELOG.md`, a release checklist (`RELEASING.md`) and automatic release notes.
+
+### Changed
+- The update source is now the public `Flarezen-Ltd/MDBConsole` repository; no access token is needed.
+- `mdbpanel reset-password`, `disable-2fa` and `init` accept `--email`.
+
+## [1.2.0] - 2026-12-16
+
+### Added
+- **Multiple people with role-based access.** Built-in roles: Administrator, DBA, Developer, Backup operator and Read-only, or create your own from a permission list. A role can require two-factor authentication.
+- **Team & roles** page: add, edit, disable and delete people, reset a password or 2FA, sign someone out everywhere.
+- Every API request is checked against the caller's role on the server; anything not explicitly allowed is for administrators only.
+- Administrator-set passwords must be changed at first sign-in. Changing your own password keeps your current session and signs the others out.
+
+### Changed
+- New outlined MDBConsole logo.
+
+### Fixed
+- The user menu crashed when opened.
+
+### Security
+- Nobody can give someone a role with more access than they have; the last active administrator can't be removed, disabled or demoted; phpMyAdmin has its own permission because it signs in with full database rights.
+
+## [1.1.1] - 2026-12-15
+
+### Changed
+- Rebranded to **MDBConsole** ("MariaDB Management Console"): new logo, favicon, login page and installer text. Service, CLI and file names (`mdbpanel`) are unchanged.
+
+## [1.1.0] - 2026-12-15
+
+### Added
+- **GTID replication**: pair two servers with a one-time token; the replica gets a consistent snapshot and follows the primary read-only. Pause, resume and promote from the UI.
+- **Galera multi-master clusters**: create a cluster, join more nodes with a token, see cluster health, leave a cluster, recover after a full outage.
+- **Alerts and notifications** by email (SMTP), webhook (JSON, Slack, Discord) and Telegram: failed jobs, overdue backup schedules, MariaDB down, disk, connections, replication, Galera health, certificate expiry and failed sign-in bursts, with resolved messages, reminders and muting.
+
+### Fixed
+- Galera: a joining node no longer changes the cluster's panel database password.
+
+## [1.0.1] - 2026-12-14
+
+### Fixed
+- phpMyAdmin one-click sign-in on AlmaLinux / RHEL with SELinux enforcing.
+- Temporary phpMyAdmin sign-on accounts that came back with a restored backup are removed.
+
+## [1.0.0] - 2026-12-14
+
+First release.
+
+### Added
+- One-line installer for Ubuntu 22.04 / 24.04 / 26.04 and AlmaLinux, Rocky and RHEL 8–10 (x86_64 and aarch64); random panel port, firewall set up automatically.
+- Install and manage MariaDB with live logs, start/stop/restart and a Galera-ready base configuration.
+- Dashboard and monitoring: queries, reads/writes, IOPS, connections, InnoDB, process list and slow query log.
+- Configuration: every variable in a table, raw `my.cnf` editor, validation before applying, history and per-change undo.
+- Databases (charset, collation, engine) and database users with host rules and grants.
+- Firewall (UFW and firewalld) with lockout protection and automatic rollback of risky changes.
+- phpMyAdmin with one-click sign-in behind the panel's login.
+- Backups to S3: physical, logical and incremental binlog backups on your own schedules, encrypted with a post-quantum recovery key, retention and verification.
+- Restore: scan S3 from a fresh server, point-in-time recovery, single-database restore and full disaster recovery.
+- Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
+
+[Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.1.1...v1.2.0
+[1.1.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.0.1...v1.1.0
+[1.0.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/Flarezen-Ltd/MDBConsole/releases/tag/v1.0.0

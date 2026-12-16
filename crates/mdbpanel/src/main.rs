@@ -224,6 +224,7 @@ async fn serve(cfg: Config) -> Result<()> {
     };
 
     metrics::spawn_collector(state.db.clone(), state.mariadb.clone());
+    update::note_version_change(&state).await;
     alerts::spawn_evaluator(state.clone());
     if cfg.tls {
         tls::spawn_renewal(state.clone());

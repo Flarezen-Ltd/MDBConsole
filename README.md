@@ -41,7 +41,7 @@ Supported systems: **Ubuntu 22.04 / 24.04 / 26.04** and **AlmaLinux / Rocky / RH
 On a fresh server, as root:
 
 ```bash
-curl -fsSL https://github.com/Flarezen-Ltd/DB-Server-Manager/releases/latest/download/install.sh | sudo bash
+curl -fsSL https://github.com/Flarezen-Ltd/MDBConsole/releases/latest/download/install.sh | sudo bash
 ```
 
 The installer:
@@ -73,7 +73,7 @@ Set these as environment variables, for example `curl ... | sudo MDBPANEL_PORT=4
 | `MDBPANEL_ADMIN_EMAIL` | Email address the first administrator signs in with (asked for if omitted) |
 | `MDBPANEL_VERSION` | Install a specific release such as `v1.0.0` (default: latest) |
 | `MDBPANEL_REPO` | Download from another `owner/repo` |
-| `MDBPANEL_TOKEN` | GitHub token with read access, only needed while the repository is private |
+| `MDBPANEL_TOKEN` | GitHub token with read access, only needed for a private mirror of the releases |
 | `MDBPANEL_BINARY` | Install from a local binary file instead of downloading |
 
 Re-running the installer on a server that already has the panel keeps the existing port and data and only replaces the binary.
@@ -200,7 +200,7 @@ People sign in with their **email address** and password. Accounts created befor
 mdbpanel rollback && systemctl restart mdbpanel
 ```
 
-While the repository is private, set an access token under **Settings → Panel updates → change**.
+Releases are public, so no token is needed. **Settings → Panel updates** lists the changelog of **every release you would install** before you click Update, an update banner appears for administrators when a newer version exists, and after an update a "What's new" notice shows what changed. The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -299,6 +299,6 @@ scripts/build.sh x86_64
 TEST_HOST=root@1.2.3.4 scripts/deploy-test.sh
 ```
 
-Releases are built by GitHub Actions: push a tag such as `v1.0.1` (it must equal the version in `crates/mdbpanel/Cargo.toml`) and the workflow publishes the binaries, checksums and `install.sh`.
+Releases are built by GitHub Actions: write the notes in `CHANGELOG.md`, bump the version in `crates/mdbpanel/Cargo.toml`, push a tag such as `v1.3.0`, and the workflow publishes the binaries, checksums, `install.sh` and the notes. The steps are in [RELEASING.md](RELEASING.md).
 
 The architecture and roadmap are in [PLAN.md](PLAN.md).

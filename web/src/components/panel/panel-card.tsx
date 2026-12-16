@@ -8,6 +8,7 @@ export function PanelCard({
   children,
   className,
   bodyClassName,
+  id,
 }: {
   title?: React.ReactNode;
   description?: React.ReactNode;
@@ -15,9 +16,10 @@ export function PanelCard({
   children: React.ReactNode;
   className?: string;
   bodyClassName?: string;
+  id?: string;
 }) {
   return (
-    <section className={cn("rounded-lg border bg-card", className)}>
+    <section id={id} className={cn("scroll-mt-20 rounded-lg border bg-card", className)}>
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
           <div className="min-w-0">

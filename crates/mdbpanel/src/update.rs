@@ -10,26 +10,56 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 
 pub const JOB_KIND: &str = "panel.update";
-pub const DEFAULT_REPO: &str = "Flarezen-Ltd/DB-Server-Manager";
+pub const DEFAULT_REPO: &str = "Flarezen-Ltd/MDBConsole";
 const K_REPO: &str = "update.repo";
 const K_TOKEN: &str = "update.token";
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 struct Release {
     tag_name: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    html_url: Option<String>,
     #[serde(default)]
     body: Option<String>,
     #[serde(default)]
     published_at: Option<String>,
     #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
     assets: Vec<Asset>,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 struct Asset {
     name: String,
     url: String,
     browser_download_url: String,
+}
+
+/// One release as shown to the user.
+#[derive(Serialize, Clone)]
+pub struct ReleaseNote {
+    pub version: String,
+    pub title: Option<String>,
+    pub published_at: Option<String>,
+    pub url: Option<String>,
+    pub body: String,
+}
+
+impl From<&Release> for ReleaseNote {
+    fn from(r: &Release) -> Self {
+        Self {
+            version: r.tag_name.trim_start_matches('v').to_string(),
+            title: r.name.clone().filter(|n| !n.trim().is_empty() && n.trim() != r.tag_name),
+            published_at: r.published_at.clone(),
+            url: r.html_url.clone(),
+            body: r.body.clone().unwrap_or_default().trim().to_string(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -39,9 +69,22 @@ pub struct UpdateInfo {
     pub has_token: bool,
     pub latest: Option<String>,
     pub available: bool,
+    /// Release notes of the newest release (kept for older clients).
     pub notes: Option<String>,
     pub published_at: Option<String>,
+    /// Every release newer than the installed version, newest first, with its notes.
+    pub releases: Vec<ReleaseNote>,
+    pub checked_at: i64,
     pub error: Option<String>,
+    /// Set for the first sign-ins after the panel was updated.
+    pub whats_new: Option<WhatsNew>,
+}
+
+#[derive(Serialize)]
+pub struct WhatsNew {
+    pub from: String,
+    pub to: String,
+    pub releases: Vec<ReleaseNote>,
 }
 
 pub fn api_base() -> String {
@@ -103,22 +146,54 @@ fn client(timeout_secs: u64) -> Result<reqwest::Client> {
         .build()?)
 }
 
-async fn fetch_latest(st: &AppState) -> Result<Release> {
-    let url = format!("{}/repos/{}/releases/latest", api_base(), repo(st).await);
+/// Order two version strings: 1.10.0 > 1.9.9.
+pub fn cmp_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    let (mut x, mut y) = (parse_version(a), parse_version(b));
+    let n = x.len().max(y.len());
+    x.resize(n, 0);
+    y.resize(n, 0);
+    x.cmp(&y)
+}
+
+type ReleaseCache = std::sync::Mutex<Option<(std::time::Instant, String, Vec<Release>)>>;
+static CACHE: std::sync::OnceLock<ReleaseCache> = std::sync::OnceLock::new();
+const CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Published (not draft, not pre-release) releases, newest first. Cached for 15 minutes so the
+/// banner in the UI doesn't spend the GitHub API's unauthenticated rate limit.
+async fn releases(st: &AppState, force: bool) -> Result<Vec<Release>> {
+    let repo = repo(st).await;
+    let cache = CACHE.get_or_init(Default::default);
+    if !force {
+        if let Some((at, r, list)) = cache.lock().unwrap().as_ref() {
+            if *r == repo && at.elapsed() < CACHE_TTL {
+                return Ok(list.clone());
+            }
+        }
+    }
+    let url = format!("{}/repos/{repo}/releases?per_page=30", api_base());
     let mut req = client(20)?.get(&url).header("Accept", "application/vnd.github+json");
     if let Some(t) = token(st).await {
         req = req.bearer_auth(t);
     }
     let res = req.send().await.with_context(|| format!("contacting {url}"))?;
-    match res.status().as_u16() {
-        200 => Ok(res.json().await?),
-        404 => bail!("No release found. If the repository is private, add an access token with read access to its contents."),
-        401 | 403 => bail!("GitHub refused the request (token invalid or rate limit reached)"),
+    let mut list: Vec<Release> = match res.status().as_u16() {
+        200 => res.json().await?,
+        404 => bail!("No releases found. Check the repository name (for a private repository, add an access token with read access)."),
+        401 | 403 => bail!("GitHub refused the request (token invalid or rate limit reached). Try again in a while."),
         s => bail!("GitHub answered HTTP {s}"),
-    }
+    };
+    list.retain(|r| !r.draft && !r.prerelease);
+    list.sort_by(|a, b| cmp_versions(&b.tag_name, &a.tag_name));
+    *cache.lock().unwrap() = Some((std::time::Instant::now(), repo, list.clone()));
+    Ok(list)
 }
 
-pub async fn check(st: &AppState) -> UpdateInfo {
+async fn fetch_latest(st: &AppState) -> Result<Release> {
+    releases(st, true).await?.into_iter().next().ok_or_else(|| anyhow!("No release has been published yet"))
+}
+
+pub async fn check(st: &AppState, force: bool) -> UpdateInfo {
     let current = env!("CARGO_PKG_VERSION").to_string();
     let mut info = UpdateInfo {
         current: current.clone(),
@@ -128,18 +203,62 @@ pub async fn check(st: &AppState) -> UpdateInfo {
         available: false,
         notes: None,
         published_at: None,
+        releases: vec![],
+        checked_at: crate::util::now(),
         error: None,
+        whats_new: None,
     };
-    match fetch_latest(st).await {
-        Ok(r) => {
-            info.available = is_newer(&r.tag_name, &current);
-            info.latest = Some(r.tag_name.trim_start_matches('v').to_string());
-            info.notes = r.body.filter(|b| !b.trim().is_empty());
-            info.published_at = r.published_at;
+    match releases(st, force).await {
+        Ok(list) => {
+            if let Some(r) = list.first() {
+                info.available = is_newer(&r.tag_name, &current);
+                info.latest = Some(r.tag_name.trim_start_matches('v').to_string());
+                info.notes = r.body.clone().filter(|b| !b.trim().is_empty());
+                info.published_at = r.published_at.clone();
+            }
+            info.releases = list.iter().filter(|r| is_newer(&r.tag_name, &current)).map(ReleaseNote::from).collect();
+            info.whats_new = whats_new(st, Some(&list)).await;
         }
-        Err(e) => info.error = Some(format!("{e:#}")),
+        Err(e) => {
+            info.error = Some(format!("{e:#}"));
+            info.whats_new = whats_new(st, None).await;
+        }
     }
     info
+}
+
+// ------------------------------------------------------------ "what's new" after an update
+
+const K_SEEN: &str = "app.version_seen";
+const K_FROM: &str = "app.whats_new_from";
+
+/// Called at start-up: remember when the installed version changed so the next sign-in can show
+/// what is new. A first start (fresh install) records the version without announcing anything.
+pub async fn note_version_change(st: &AppState) {
+    let cur = env!("CARGO_PKG_VERSION");
+    match crate::db::get_setting(&st.db, K_SEEN).await.ok().flatten() {
+        None => {}
+        Some(prev) if prev == cur => return,
+        Some(prev) if is_newer(cur, &prev) => {
+            let _ = crate::db::set_setting(&st.db, K_FROM, &prev).await;
+        }
+        Some(_) => {} // a rollback: nothing to announce
+    }
+    let _ = crate::db::set_setting(&st.db, K_SEEN, cur).await;
+}
+
+async fn whats_new(st: &AppState, list: Option<&[Release]>) -> Option<WhatsNew> {
+    let from = crate::db::get_setting(&st.db, K_FROM).await.ok().flatten().filter(|s| !s.is_empty())?;
+    let to = env!("CARGO_PKG_VERSION").to_string();
+    let releases = list
+        .map(|l| l.iter().filter(|r| is_newer(&r.tag_name, &from) && !is_newer(&r.tag_name, &to)).map(ReleaseNote::from).collect())
+        .unwrap_or_default();
+    Some(WhatsNew { from, to, releases })
+}
+
+pub async fn dismiss_whats_new(st: &AppState) -> Result<()> {
+    sqlx::query("DELETE FROM settings WHERE key = ?").bind(K_FROM).execute(&st.db).await?;
+    Ok(())
 }
 
 fn arch_suffix() -> Result<&'static str> {
@@ -273,8 +392,18 @@ mod tests {
     }
 
     #[test]
+    fn version_ordering() {
+        use std::cmp::Ordering::*;
+        assert_eq!(cmp_versions("v1.10.0", "1.9.9"), Greater);
+        assert_eq!(cmp_versions("1.2", "1.2.0"), Equal);
+        let mut v = vec!["v1.0.1", "v1.2.0", "v1.10.0", "v1.1.1"];
+        v.sort_by(|a, b| cmp_versions(b, a));
+        assert_eq!(v, ["v1.10.0", "v1.2.0", "v1.1.1", "v1.0.1"]);
+    }
+
+    #[test]
     fn repos() {
-        assert!(valid_repo("Flarezen-Ltd/DB-Server-Manager"));
+        assert!(valid_repo("Flarezen-Ltd/MDBConsole"));
         assert!(!valid_repo("no-slash"));
         assert!(!valid_repo("a/b/c"));
         assert!(!valid_repo("a/b c"));

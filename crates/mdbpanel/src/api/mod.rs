@@ -73,6 +73,7 @@ pub fn router(state: AppState) -> Router {
         .route("/tls/revert", post(tls::revert))
         .route("/update", get(update::check))
         .route("/update/config", post(update::config))
+        .route("/update/seen", post(update::seen))
         .route("/update/apply", post(update::apply))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))

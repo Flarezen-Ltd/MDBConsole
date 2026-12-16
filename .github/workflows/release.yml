@@ -1,5 +1,8 @@
 name: Release
-# Push a tag such as v1.0.1 (it must match the version in crates/mdbpanel/Cargo.toml).
+# Push a tag such as v1.3.0. It must match the version in crates/mdbpanel/Cargo.toml and
+# CHANGELOG.md must have a "## [1.3.0] - date" section: that text becomes the release notes
+# (and what the in-app updater shows). Tags with a suffix such as v1.3.0-rc1 are pre-releases.
+# See RELEASING.md.
 on:
   push:
     tags: ["v*"]
@@ -12,11 +15,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Check tag matches crate version
+      - name: Check release inputs
         run: |
+          tag="${GITHUB_REF_NAME}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]] || { echo "Tag $tag is not vMAJOR.MINOR.PATCH[-suffix]"; exit 1; }
           crate="$(sed -nE 's/^version = "([^"]+)".*/\1/p' crates/mdbpanel/Cargo.toml | head -1)"
-          [ "v$crate" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} != crate version v$crate"; exit 1; }
+          [ "v$crate" = "$tag" ] || { echo "Tag $tag != crate version v$crate"; exit 1; }
+          scripts/release-notes.sh "$tag" > /dev/null || { echo "Add a '## [${tag#v}] - date' section to CHANGELOG.md"; exit 1; }
+          bash -n installer/install.sh
 
       - uses: pnpm/action-setup@v4
         with:
@@ -52,8 +61,33 @@ jobs:
           done
           cp installer/install.sh dist/install.sh
 
+      - name: Compose release notes
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          prev="$(git tag --list 'v*' --sort=-v:refname | grep -v -x "$tag" | grep -v -- '-' | head -1 || true)"
+          {
+            scripts/release-notes.sh "$tag"
+            echo
+            echo "---"
+            echo
+            echo "**Install**"
+            echo
+            echo '```bash'
+            echo "curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sudo bash"
+            echo '```'
+            echo
+            echo "**Update an existing installation:** Settings → Panel updates in MDBConsole (checksum-verified, previous binary kept for \`mdbpanel rollback\`)."
+            [ -n "$prev" ] && { echo; echo "Full diff: https://github.com/${GITHUB_REPOSITORY}/compare/${prev}...${tag}"; }
+          } > notes.md
+          cat notes.md
+          (cd dist && sha256sum mdbpanel-*-linux install.sh > SHA256SUMS)
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          generate_release_notes: true
+          body_path: notes.md
+          generate_release_notes: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true

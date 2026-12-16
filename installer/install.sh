@@ -9,10 +9,10 @@
 #   MDBPANEL_VERSION=v0.1.0             release to download (default: latest)
 #   MDBPANEL_PORT=34567                 panel port (default: random free port 20000-60000)
 #   MDBPANEL_REPO=owner/repo            GitHub repo hosting the releases
-#   MDBPANEL_TOKEN=ghp_xxx              GitHub token, only needed while the repository is private
+#   MDBPANEL_TOKEN=ghp_xxx              GitHub token, only for a private mirror of the releases
 set -Eeuo pipefail
 
-REPO="${MDBPANEL_REPO:-Flarezen-Ltd/DB-Server-Manager}"
+REPO="${MDBPANEL_REPO:-Flarezen-Ltd/MDBConsole}"
 VERSION="${MDBPANEL_VERSION:-latest}"
 BIN_PATH="/usr/local/bin/mdbpanel"
 CONF_DIR="/etc/mdbpanel"

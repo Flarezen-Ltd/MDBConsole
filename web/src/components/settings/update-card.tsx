@@ -6,13 +6,23 @@ import { toast } from "sonner";
 import { ArrowUpCircle, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { PanelCard } from "@/components/panel/panel-card";
+import { Markdown } from "@/components/panel/markdown";
+import { formatTime } from "@/lib/format";
 import { JobDialog } from "@/components/panel/job-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 
-interface UpdateInfo {
+export interface ReleaseNote {
+  version: string;
+  title: string | null;
+  published_at: string | null;
+  url: string | null;
+  body: string;
+}
+
+export interface UpdateInfo {
   current: string;
   repo: string;
   has_token: boolean;
@@ -20,13 +30,52 @@ interface UpdateInfo {
   available: boolean;
   notes: string | null;
   published_at: string | null;
+  releases: ReleaseNote[];
+  checked_at: number;
   error: string | null;
   active_job: string | null;
+  whats_new: { from: string; to: string; releases: ReleaseNote[] } | null;
+}
+
+/** Release notes, newest first. */
+export function ReleaseList({ releases, empty }: { releases: ReleaseNote[]; empty?: string }) {
+  if (releases.length === 0) return empty ? <p className="text-[13px] text-muted-foreground">{empty}</p> : null;
+  return (
+    <ol className="space-y-4">
+      {releases.map((r) => (
+        <li key={r.version} className="rounded-md border bg-muted/20 p-3">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h3 className="text-sm font-semibold">v{r.version}</h3>
+            {r.published_at && <span className="text-xs text-muted-foreground">{formatTime(Math.floor(new Date(r.published_at).getTime() / 1000))}</span>}
+            {r.url && (
+              <a href={r.url} target="_blank" rel="noreferrer noopener" className="ml-auto text-xs text-primary underline underline-offset-2">
+                on GitHub
+              </a>
+            )}
+          </div>
+          {r.title && <p className="text-[13px]">{r.title}</p>}
+          <Markdown source={r.body || "No release notes."} />
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 export function UpdateCard() {
   const qc = useQueryClient();
-  const { data, isFetching, refetch } = useQuery({ queryKey: ["update"], queryFn: () => api.get<UpdateInfo>("/update"), staleTime: 5 * 60_000 });
+  const { data, isFetching } = useQuery({ queryKey: ["update"], queryFn: () => api.get<UpdateInfo>("/update"), staleTime: 5 * 60_000 });
+  const [checking, setChecking] = useState(false);
+  // "Check" bypasses the 15-minute server cache.
+  async function recheck() {
+    setChecking(true);
+    try {
+      qc.setQueryData(["update"], await api.get<UpdateInfo>("/update?refresh=1"));
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Could not check for updates");
+    } finally {
+      setChecking(false);
+    }
+  }
   const [job, setJob] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [repo, setRepo] = useState("");
@@ -50,11 +99,12 @@ export function UpdateCard() {
 
   return (
     <PanelCard
+      id="updates"
       title="Panel updates"
-      description="Updates come from GitHub Releases, are checksum-verified, and keep the previous binary for rollback."
+      description="Updates come from the public GitHub releases, are checksum-verified, and keep the previous binary for rollback."
       action={
-        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-          <RefreshCw className={isFetching ? "animate-spin" : ""} /> Check
+        <Button variant="outline" size="sm" onClick={recheck} disabled={isFetching || checking}>
+          <RefreshCw className={isFetching || checking ? "animate-spin" : ""} /> Check
         </Button>
       }
     >
@@ -72,8 +122,15 @@ export function UpdateCard() {
           ) : null}
         </div>
         {data?.error && <p className="rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-[13px] break-words text-destructive">{data.error}</p>}
-        {data?.available && data.notes && (
-          <pre className="max-h-40 overflow-auto rounded-md border bg-muted/40 p-3 text-xs whitespace-pre-wrap">{data.notes}</pre>
+        {data?.available && data.releases.length > 0 && (
+          <div>
+            <h3 className="mb-2 text-[13px] font-medium">
+              What you get ({data.releases.length} release{data.releases.length === 1 ? "" : "s"})
+            </h3>
+            <div className="max-h-96 overflow-y-auto pr-1">
+              <ReleaseList releases={data.releases} />
+            </div>
+          </div>
         )}
         {data?.available && (
           <Button onClick={() => confirm("Download and install the update? The panel restarts for a few seconds.") && apply.mutate()} disabled={apply.isPending || !!data.active_job}>
@@ -97,7 +154,7 @@ export function UpdateCard() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="up-token">Access token {data?.has_token && "(saved — leave empty to keep)"}</Label>
-                  <Input id="up-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="only for private repositories" />
+                  <Input id="up-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="only for a private mirror" />
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">

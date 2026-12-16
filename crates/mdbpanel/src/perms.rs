@@ -123,7 +123,7 @@ pub fn policy(method: &Method, path: &str) -> Policy {
         "/alerts" | "/alerts/history" => Perm(&["alerts.view"]),
         "/alerts/settings" | "/alerts/mute" | "/alerts/channels" | "/alerts/channels/test" | "/alerts/channels/{id}" | "/alerts/channels/{id}/test" | "/alerts/channels/{id}/test-edit" => Perm(&["alerts.manage"]),
 
-        "/tls" | "/tls/issue" | "/tls/revert" | "/update" | "/update/config" | "/update/apply" => Perm(&["system.manage"]),
+        "/tls" | "/tls/issue" | "/tls/revert" | "/update" | "/update/config" | "/update/seen" | "/update/apply" => Perm(&["system.manage"]),
 
         p if p.starts_with("/team/") || p == "/team" => Perm(&["users.manage"]),
 

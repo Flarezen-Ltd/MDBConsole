@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import type { Me, SystemInfo } from "@/lib/types";
 import { useMe } from "@/hooks/use-me";
 import { AccountGate, NoAccess } from "./account-gate";
+import { UpdateNotices } from "./update-notices";
 import { NAV, isActive } from "./nav";
 import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
@@ -213,7 +214,12 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-          {!me ? null : gated ? <AccountGate me={me} /> : allowed ? children : <NoAccess role={me.role} />}
+          {!me ? null : gated ? <AccountGate me={me} /> : allowed ? (
+            <>
+              <UpdateNotices />
+              {children}
+            </>
+          ) : <NoAccess role={me.role} />}
         </main>
       </div>
     </div>
