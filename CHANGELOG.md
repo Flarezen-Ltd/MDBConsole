@@ -16,6 +16,9 @@ Changes that are not released yet go under **Unreleased**.
 ## [1.5.2] - 2026-12-16
 
 ### Fixed
+- Installer: if the first package install fails (for example a damaged dnf cache), it cleans the cache and tries once more instead of stopping.
+
+### Fixed
 - **Settings → Panel updates → Check for updates** failed with "Failed to deserialize query string". It works again.
 
 ### Changed

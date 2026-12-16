@@ -102,12 +102,22 @@ info "Detected ${PRETTY_NAME} (${ARCH})"
 
 # ---------------------------------------------------------------- packages
 step "Installing base packages (can take a minute on a fresh server)"
+# A half-finished or cleaned package cache (for example "No such file or directory: …/kernel-core-….rpm")
+# is a common cause of failures on fresh servers, so retry once after cleaning it.
+install_deb_pkgs() {
+  apt-get install -y -qq curl ca-certificates gnupg ufw iproute2 \
+    || { echo "Retrying after refreshing package lists…"; apt-get clean; apt-get update -qq; apt-get install -y -qq curl ca-certificates gnupg ufw iproute2; }
+}
+install_rhel_pkgs() {
+  dnf install -y curl ca-certificates firewalld iproute policycoreutils-python-utils \
+    || { echo "Retrying after cleaning the dnf cache…"; dnf clean all; rm -rf /var/cache/dnf/*; dnf install -y curl ca-certificates firewalld iproute policycoreutils-python-utils; }
+}
 if [[ $FAMILY == debian ]]; then
   export DEBIAN_FRONTEND=noninteractive
   run_step "Refreshing package lists" apt-get update -qq
-  run_step "Installing curl, ufw and friends" apt-get install -y -qq curl ca-certificates gnupg ufw iproute2
+  run_step "Installing curl, ufw and friends" install_deb_pkgs
 else
-  run_step "Installing curl, firewalld and friends" dnf install -y curl ca-certificates firewalld iproute policycoreutils-python-utils
+  run_step "Installing curl, firewalld and friends" install_rhel_pkgs
 fi
 
 # ---------------------------------------------------------------- binary
