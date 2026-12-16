@@ -8,6 +8,14 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-16
+
+### Fixed
+- **Installer: the one-line install failed on AlmaLinux/Ubuntu** ("URL rejected: Malformed input") because the release name was overwritten by the OS version. Fixed.
+
+### Changed
+- When the installer fails it saves a log to `/var/log/mdbpanel-install.log` (no passwords in it) and shows the GitHub issues link so you can report it with the log attached.
+
 ## [1.5.4] - 2026-12-16
 
 ### Changed
@@ -127,6 +135,7 @@ First release.
 - Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
 
 [Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...HEAD
+[1.5.5]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.1...v1.5.2
