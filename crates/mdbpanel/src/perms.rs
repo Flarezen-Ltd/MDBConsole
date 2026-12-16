@@ -91,7 +91,7 @@ pub fn policy(method: &Method, path: &str) -> Policy {
         "/jobs" | "/jobs/{id}" | "/jobs/{id}/logs" | "/jobs/{id}/ws" => Perm(&["jobs.view"]),
         "/audit" => Perm(&["audit.view"]),
 
-        "/mariadb/status" | "/mariadb/versions" | "/databases-meta/charsets" => Authed,
+        "/mariadb/status" | "/mariadb/versions" | "/databases-meta/charsets" | "/auth/profile" | "/auth/avatar" | "/auth/avatar/{id}" => Authed,
         "/mariadb/logs" => Perm(&["mariadb.view"]),
         "/mariadb/install" | "/mariadb/uninstall" | "/mariadb/service" | "/mariadb/kill" | "/mariadb/slowlog/settings" | "/mariadb/slowlog/clear" => Perm(&["mariadb.manage"]),
 

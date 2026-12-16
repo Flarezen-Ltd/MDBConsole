@@ -40,10 +40,10 @@ async fn email_taken(db: &SqlitePool, email: &str, except: Option<i64>) -> ApiRe
 // ------------------------------------------------------------ users
 
 pub async fn users(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>> {
-    type Row = (i64, String, String, String, i64, String, i64, i64, Option<i64>, i64, i64, i64);
+    type Row = (i64, String, String, String, i64, String, i64, i64, Option<i64>, i64, i64, i64, i64, String);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT u.id, u.username, u.full_name, u.email, u.role_id, r.name, u.disabled, u.must_change_password, u.last_login_at, u.created_at, u.totp_enabled,
-                (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?)
+                (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?), u.avatar_version, u.job_title
          FROM users u JOIN roles r ON r.id = u.role_id ORDER BY lower(u.username)",
     )
     .bind(now())
@@ -51,7 +51,8 @@ pub async fn users(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<V
     .await?;
     Ok(Json(json!(rows
         .into_iter()
-        .map(|(id, username, full_name, email, role_id, role, disabled, must_change, last_login, created, totp, sessions)| json!({
+        .map(|(id, username, full_name, email, role_id, role, disabled, must_change, last_login, created, totp, sessions, avatar_version, job_title)| json!({
+            "avatar_version": avatar_version, "job_title": job_title,
             "id": id, "username": username, "full_name": full_name, "email": email, "role_id": role_id, "role": role,
             "disabled": disabled != 0, "must_change_password": must_change != 0, "last_login_at": last_login,
             "created_at": created, "totp_enabled": totp != 0, "active_sessions": sessions,

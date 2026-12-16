@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { formatTime, timeAgo } from "@/lib/format";
 import { useMe } from "@/hooks/use-me";
 import { PanelCard } from "@/components/panel/panel-card";
+import { UserAvatar } from "@/components/panel/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -220,7 +221,7 @@ export function UsersTab() {
           const self = p.id === me?.id;
           return (
             <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/12 text-sm font-semibold text-primary">{(p.full_name || p.username)[0]?.toUpperCase()}</span>
+              <UserAvatar id={p.id} version={p.avatar_version} name={p.full_name || p.email || p.username} className="size-9 text-sm" />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
                   {p.full_name || p.email || p.username}

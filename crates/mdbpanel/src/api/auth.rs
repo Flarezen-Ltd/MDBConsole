@@ -3,7 +3,8 @@ use crate::auth::{self, AuthUser, SESSION_COOKIE};
 use crate::db::audit;
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
-use axum::extract::State;
+use axum::body::Bytes;
+use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap};
 use axum::Json;
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
@@ -197,4 +198,96 @@ pub async fn set_email(State(st): State<AppState>, ClientIp(ip): ClientIp, u: Au
     sqlx::query("UPDATE users SET email = ? WHERE id = ?").bind(&email).bind(u.id).execute(&st.db).await?;
     audit(&st.db, Some(u.id), Some(&ip.to_string()), "auth.email_changed", Some(&email)).await;
     Ok(Json(json!({ "ok": true, "email": email })))
+}
+
+// ------------------------------------------------------------ profile
+
+#[derive(Deserialize)]
+pub struct ProfileReq {
+    full_name: String,
+    #[serde(default)]
+    job_title: String,
+    #[serde(default)]
+    phone: String,
+}
+
+fn clean(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
+}
+
+/// Update the signed-in person's own name, job title and phone.
+pub async fn update_profile(State(st): State<AppState>, ClientIp(ip): ClientIp, u: AuthUser, Json(req): Json<ProfileReq>) -> ApiResult<Json<Value>> {
+    let (name, title, phone) = (clean(&req.full_name), clean(&req.job_title), clean(&req.phone));
+    if name.chars().count() > 80 || title.chars().count() > 80 {
+        return Err(ApiError::bad_request("Name and job title can be up to 80 characters"));
+    }
+    if phone.chars().count() > 30 || !phone.chars().all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '(' | ')' | ' ' | '.')) {
+        return Err(ApiError::bad_request("Enter a phone number using digits, spaces and + - ( ) only"));
+    }
+    sqlx::query("UPDATE users SET full_name = ?, job_title = ?, phone = ? WHERE id = ?").bind(&name).bind(&title).bind(&phone).bind(u.id).execute(&st.db).await?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "auth.profile_updated", None).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+const MAX_AVATAR: usize = 300 * 1024;
+
+/// PNG, JPEG or WebP by content (never by what the client claims); SVG and anything else is refused.
+fn sniff_image(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// Upload the signed-in person's photo (raw image bytes; the browser resizes it first).
+pub async fn upload_avatar(State(st): State<AppState>, ClientIp(ip): ClientIp, u: AuthUser, body: Bytes) -> ApiResult<Json<Value>> {
+    if body.is_empty() || body.len() > MAX_AVATAR {
+        return Err(ApiError::bad_request("The photo must be an image up to 300 KB (it is resized in your browser before upload)"));
+    }
+    let mime = sniff_image(&body).ok_or_else(|| ApiError::bad_request("Use a PNG, JPEG or WebP image"))?;
+    let version = crate::util::now();
+    sqlx::query("UPDATE users SET avatar = ?, avatar_mime = ?, avatar_version = ? WHERE id = ?").bind(body.to_vec()).bind(mime).bind(version).bind(u.id).execute(&st.db).await?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "auth.avatar_changed", None).await;
+    Ok(Json(json!({ "ok": true, "avatar_version": version })))
+}
+
+pub async fn delete_avatar(State(st): State<AppState>, ClientIp(ip): ClientIp, u: AuthUser) -> ApiResult<Json<Value>> {
+    sqlx::query("UPDATE users SET avatar = NULL, avatar_mime = NULL, avatar_version = 0 WHERE id = ?").bind(u.id).execute(&st.db).await?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "auth.avatar_removed", None).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Anyone signed in may see other people's photos (team list, audit views).
+pub async fn get_avatar(State(st): State<AppState>, _u: AuthUser, Path(id): Path<i64>) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+    let row: Option<(Option<Vec<u8>>, Option<String>)> = sqlx::query_as("SELECT avatar, avatar_mime FROM users WHERE id = ? AND disabled = 0").bind(id).fetch_optional(&st.db).await?;
+    match row {
+        Some((Some(bytes), Some(mime))) => Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, max-age=86400".to_string())], bytes).into_response()),
+        _ => Err(ApiError::not_found("No photo")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_real_raster_images_pass() {
+        assert_eq!(sniff_image(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]), Some("image/png"));
+        assert_eq!(sniff_image(&[0xFF, 0xD8, 0xFF, 0xE0, 0]), Some("image/jpeg"));
+        assert_eq!(sniff_image(b"RIFF\x00\x00\x00\x00WEBPVP8 "), Some("image/webp"));
+        assert_eq!(sniff_image(b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"), None);
+        assert_eq!(sniff_image(b"GIF89a"), None);
+        assert_eq!(sniff_image(b""), None);
+    }
+
+    #[test]
+    fn control_characters_are_stripped() {
+        assert_eq!(clean("  Alice\r\n\t Rahman \u{7} "), "Alice Rahman");
+    }
 }

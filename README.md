@@ -165,6 +165,10 @@ Add and remove allow/deny rules from **Firewall**. The panel refuses changes tha
 - **Mute** notifications for 1, 8 or 24 hours during planned maintenance; alerts are still recorded in the history.
 - Alerts are sent by the server itself, so they cannot report that the whole server (or the panel) is down. For that, add an external uptime check on the panel port.
 
+### Your profile
+
+Open the menu at the top right → **Your profile** to set your name, job title, phone and photo. Until you set a name the header shows your email; afterwards it shows your name and photo. The photo is cropped to a square and resized in your browser, stored in the panel database (PNG, JPEG or WebP, up to 300 KB), and can be removed again. Every signed-in person may edit their own profile whatever their role. Your email (used to sign in) is changed under Settings.
+
 ### Team and roles
 
 People sign in with their **email address** and password. Accounts created before email sign-in existed sign in with their old username once, then are asked to add an email address.

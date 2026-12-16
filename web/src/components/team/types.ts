@@ -2,6 +2,8 @@ export interface Person {
   id: number;
   username: string;
   full_name: string;
+  job_title: string;
+  avatar_version: number;
   email: string;
   role_id: number;
   role: string;

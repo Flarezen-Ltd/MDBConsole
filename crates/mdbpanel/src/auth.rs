@@ -117,6 +117,10 @@ pub struct AuthUser {
     pub id: i64,
     pub username: String,
     pub full_name: String,
+    pub job_title: String,
+    pub phone: String,
+    /// 0 = no photo; otherwise changes whenever the photo does (cache-busting).
+    pub avatar_version: i64,
     pub email: String,
     pub role_id: i64,
     pub role: String,
@@ -161,11 +165,11 @@ impl FromRequestParts<AppState> for AuthUser {
     }
 }
 
-type SessionRow = (i64, String, String, String, i64, String, String, i64, i64, i64);
+type SessionRow = (i64, String, String, String, i64, String, String, i64, i64, i64, String, String, i64);
 
 pub async fn lookup_session(db: &SqlitePool, token: &str) -> Result<Option<AuthUser>> {
     let row: Option<SessionRow> = sqlx::query_as(
-        "SELECT u.id, u.username, u.full_name, u.email, u.role_id, r.name, r.permissions, u.must_change_password, r.require_2fa, u.totp_enabled
+        "SELECT u.id, u.username, u.full_name, u.email, u.role_id, r.name, r.permissions, u.must_change_password, r.require_2fa, u.totp_enabled, u.job_title, u.phone, u.avatar_version
          FROM sessions s JOIN users u ON u.id = s.user_id JOIN roles r ON r.id = u.role_id
          WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0",
     )
@@ -173,8 +177,11 @@ pub async fn lookup_session(db: &SqlitePool, token: &str) -> Result<Option<AuthU
     .bind(now())
     .fetch_optional(db)
     .await?;
-    Ok(row.map(|(id, username, full_name, email, role_id, role, perms, must_change, require_2fa, totp)| AuthUser {
+    Ok(row.map(|(id, username, full_name, email, role_id, role, perms, must_change, require_2fa, totp, job_title, phone, avatar_version)| AuthUser {
         id,
+        job_title,
+        phone,
+        avatar_version,
         email_required: email.is_empty(),
         email,
         username,

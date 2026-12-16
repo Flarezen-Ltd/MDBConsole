@@ -2,6 +2,10 @@ export interface Me {
   id: number;
   username: string;
   full_name: string;
+  job_title: string;
+  phone: string;
+  /** 0 = no photo; changes whenever the photo does. */
+  avatar_version: number;
   email: string;
   role_id: number;
   role: string;

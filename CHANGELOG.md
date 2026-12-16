@@ -11,6 +11,10 @@ Changes that are not released yet go under **Unreleased**.
 ## [1.3.0] - 2026-12-16
 
 ### Added
+- **Your profile** page: set your name, job title, phone and a **profile photo** (cropped and resized in the browser). The top-right corner shows your email until you set a name, then your name and photo; the menu shows name, email and role.
+- Photos also appear in the Team list.
+
+### Added
 - Sign in with **email and password**. New installs ask for the administrator's email (or read `MDBPANEL_ADMIN_EMAIL`); people are added by email under Team & roles.
 - Accounts created before this change sign in with their username once, then are asked to add an email address.
 - The in-app update screen shows the **full changelog of every release you would install**, an update banner for administrators, and a **"What's new"** notice after an update.

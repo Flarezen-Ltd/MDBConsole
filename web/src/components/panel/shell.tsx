@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { ChevronRight, LogOut, Menu, Monitor, Moon, Settings, Sun } from "lucide-react";
+import { ChevronRight, LogOut, Menu, Monitor, Moon, Settings, Sun, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { Me, SystemInfo } from "@/lib/types";
@@ -14,6 +14,7 @@ import { AccountGate, NoAccess } from "./account-gate";
 import { UpdateNotices } from "./update-notices";
 import { NAV, isActive } from "./nav";
 import { Logo } from "./logo";
+import { UserAvatar } from "./user-avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -134,27 +135,33 @@ function UserMenu({ me }: { me?: Me }) {
     qc.clear();
     router.replace("/login");
   }
-  const initial = (me?.full_name || me?.email || me?.username)?.[0]?.toUpperCase() ?? "·";
+  // The name once the person has set one, otherwise their email.
+  const shown = me?.full_name || me?.email || me?.username || "";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button variant="ghost" size="sm" className="gap-2 pr-2 pl-1">
-            <span className="grid size-6 place-items-center rounded-full bg-primary/12 text-[11px] font-semibold text-primary">
-              {initial}
-            </span>
-            <span className="hidden text-[13px] sm:inline">{me?.full_name || me?.email || me?.username || "…"}</span>
+            <UserAvatar id={me?.id ?? 0} version={me?.avatar_version ?? 0} name={shown} />
+            <span className="hidden max-w-56 truncate text-[13px] sm:inline">{shown || "…"}</span>
           </Button>
         }
       />
-      <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="text-xs text-muted-foreground">
-            Signed in as {me?.email || me?.username}
-            {me?.role && <span className="mt-0.5 block font-normal">{me.role}</span>}
+          <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
+            <UserAvatar id={me?.id ?? 0} version={me?.avatar_version ?? 0} name={shown} className="size-9 text-sm" />
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] font-medium text-foreground">{me?.full_name || me?.email}</span>
+              {me?.full_name && <span className="block truncate text-xs font-normal text-muted-foreground">{me.email}</span>}
+              {me?.role && <span className="block text-[11px] font-normal text-muted-foreground">{me.role}</span>}
+            </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.push("/profile")}>
+          <UserRound /> Your profile
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push("/settings")}>
           <Settings /> Account settings
         </DropdownMenuItem>
@@ -173,6 +180,7 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
   const { me, can, isError } = useMe();
   const group = NAV.find((g) => g.items.some((i) => isActive(pathname, i.href)));
   const current = group?.items.find((i) => isActive(pathname, i.href));
+  const account = pathname.startsWith("/profile") ? "Your profile" : undefined;
   const gated = !!me && (me.must_change_password || me.email_required || me.two_factor_required);
   const allowed = !current || can(current.perm);
 
@@ -203,9 +211,9 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
             <Menu />
           </Button>
           <nav className="flex min-w-0 items-center gap-1.5 text-[13px]">
-            <span className="hidden text-muted-foreground sm:inline">{group?.label ?? "Panel"}</span>
+            <span className="hidden text-muted-foreground sm:inline">{account ? "Account" : (group?.label ?? "Panel")}</span>
             <ChevronRight className="hidden size-3.5 text-muted-foreground/60 sm:inline" />
-            <span className="truncate font-medium">{current?.label ?? ""}</span>
+            <span className="truncate font-medium">{account ?? current?.label ?? ""}</span>
           </nav>
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
