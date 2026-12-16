@@ -8,6 +8,8 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-16
+
 ### Added
 - Sign in with **email and password**. New installs ask for the administrator's email (or read `MDBPANEL_ADMIN_EMAIL`); people are added by email under Team & roles.
 - Accounts created before this change sign in with their username once, then are asked to add an email address.
@@ -72,7 +74,8 @@ First release.
 - Restore: scan S3 from a fresh server, point-in-time recovery, single-database restore and full disaster recovery.
 - Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
 
-[Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.0.1...v1.1.0
