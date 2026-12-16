@@ -8,6 +8,15 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-16
+
+### Fixed
+- **Settings → Panel updates → Check for updates** failed with "Failed to deserialize query string". It works again.
+
+### Changed
+- Confirmations (install update, delete user/role/channel, reset password or 2FA, remove replica access, switch certificate) now use a styled dialog instead of the browser's pop-up.
+- New MDBConsole wordmark in the panel (sign-in page and sidebar, light and dark).
+
 ## [1.5.1] - 2026-12-16
 
 ### Fixed
@@ -101,6 +110,7 @@ First release.
 - Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
 
 [Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...HEAD
+[1.5.2]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.0...v1.4.1
