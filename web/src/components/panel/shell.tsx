@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTheme } from "next-themes";
-import { ChevronRight, LogOut, Menu, Monitor, Moon, Settings, Sun, UserRound } from "lucide-react";
+import { ChevronRight, LogOut, Menu, Settings, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { Me, SystemInfo } from "@/lib/types";
@@ -16,6 +15,7 @@ import { NAV, isActive } from "./nav";
 import { Logo } from "./logo";
 import { UserAvatar } from "./user-avatar";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "./theme-toggle";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   DropdownMenu,
@@ -101,29 +101,6 @@ function SidebarContents({ onNavigate }: { onNavigate?: () => void }) {
       <SidebarNav onNavigate={onNavigate} />
       <ServerFooter />
     </>
-  );
-}
-
-function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  // false during static prerender, true in the browser (avoids hydration mismatch)
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
-  const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
-  const Icon = !mounted ? Monitor : theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={mounted ? `Switch to ${next} theme` : "Toggle theme"}
-      title={mounted ? `Theme: ${theme}` : undefined}
-      onClick={() => setTheme(next)}
-    >
-      <Icon />
-    </Button>
   );
 }
 

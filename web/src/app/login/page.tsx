@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Wordmark } from "@/components/panel/logo";
+import { ThemeToggle } from "@/components/panel/theme-toggle";
 import { api, ApiError } from "@/lib/api";
 
 const highlights = [
@@ -98,7 +99,10 @@ export default function LoginPage() {
       </div>
 
       {/* Form */}
-      <div className="flex items-center justify-center p-6 sm:p-10">
+      <div className="relative flex items-center justify-center p-6 sm:p-10">
+        <div className="absolute top-4 right-4">
+          <ThemeToggle />
+        </div>
         <form onSubmit={onSubmit} className="w-full max-w-[360px]">
           <div className="mb-8 lg:hidden">
             <Wordmark className="h-8" />
