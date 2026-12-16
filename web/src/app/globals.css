@@ -161,6 +161,30 @@
 }
 
 @layer base {
+  /* Tailwind's reset gives buttons the default arrow; anything you can click shows a hand. */
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"]):not(:disabled),
+  label:has(> input:is([type="checkbox"], [type="radio"]):not(:disabled)),
+  a[href],
+  [role="button"]:not([aria-disabled="true"], [data-disabled]),
+  [role="tab"]:not([aria-disabled="true"], [data-disabled]),
+  [role="menuitem"]:not([aria-disabled="true"], [data-disabled]),
+  [role="menuitemcheckbox"]:not([aria-disabled="true"], [data-disabled]),
+  [role="menuitemradio"]:not([aria-disabled="true"], [data-disabled]),
+  [role="option"]:not([aria-disabled="true"], [data-disabled]),
+  [role="switch"]:not([aria-disabled="true"], [data-disabled]),
+  [role="checkbox"]:not([aria-disabled="true"], [data-disabled]),
+  [role="radio"]:not([aria-disabled="true"], [data-disabled]),
+  [role="combobox"]:not([aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
+  }
+  :is(button, select, input, textarea):disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
+    cursor: not-allowed;
+  }
   html {
     font-feature-settings: "cv11", "ss01";
   }
