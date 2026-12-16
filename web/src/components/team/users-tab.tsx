@@ -11,6 +11,7 @@ import { PanelCard } from "@/components/panel/panel-card";
 import { UserAvatar } from "@/components/panel/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -165,6 +166,7 @@ function EditDialog({ person, roles, isSelf, onClose, onSaved }: { person: Perso
 }
 
 export function UsersTab() {
+  const ask = useConfirm();
   const qc = useQueryClient();
   const { me } = useMe();
   const { data: people } = useQuery({ queryKey: ["team-users"], queryFn: () => api.get<Person[]>("/team/users") });
@@ -247,12 +249,12 @@ export function UsersTab() {
                     <Pencil /> Edit
                   </DropdownMenuItem>
                   {!self && (
-                    <DropdownMenuItem onClick={() => confirm(`Set a new temporary password for ${p.email || p.username}? They are signed out and must choose their own.`) && resetPw.mutate(p)}>
+                    <DropdownMenuItem onClick={() => ask({ title: "Reset password?", description: `Set a new temporary password for ${p.email || p.username}. They are signed out and must choose their own.`, confirmLabel: "Reset password" }).then((ok) => ok && resetPw.mutate(p))}>
                       <KeyRound /> Reset password
                     </DropdownMenuItem>
                   )}
                   {p.totp_enabled && (
-                    <DropdownMenuItem onClick={() => confirm(`Turn off two-factor authentication for ${p.email || p.username}?`) && reset2fa.mutate(p)}>
+                    <DropdownMenuItem onClick={() => ask({ title: "Reset two-factor authentication?", description: `Two-factor authentication is turned off for ${p.email || p.username}. They can set it up again after signing in.`, confirmLabel: "Reset 2FA" }).then((ok) => ok && reset2fa.mutate(p))}>
                       <ShieldOff /> Reset 2FA
                     </DropdownMenuItem>
                   )}
@@ -267,7 +269,7 @@ export function UsersTab() {
                       <DropdownMenuItem onClick={() => setDisabled.mutate({ p, disabled: !p.disabled })}>
                         {p.disabled ? <UserCheck /> : <UserX />} {p.disabled ? "Enable account" : "Disable account"}
                       </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onClick={() => confirm(`Delete ${p.email || p.username}? This cannot be undone.`) && del.mutate(p)}>
+                      <DropdownMenuItem variant="destructive" onClick={() => ask({ title: `Delete ${p.email || p.username}?`, description: "This cannot be undone.", confirmLabel: "Delete", destructive: true }).then((ok) => ok && del.mutate(p))}>
                         <Trash2 /> Delete
                       </DropdownMenuItem>
                     </>

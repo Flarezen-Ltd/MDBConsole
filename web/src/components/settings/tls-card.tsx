@@ -9,6 +9,7 @@ import { formatTime } from "@/lib/format";
 import { PanelCard } from "@/components/panel/panel-card";
 import { JobDialog } from "@/components/panel/job-dialog";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,7 @@ interface Tls {
 const MODE_LABEL = { "self-signed": "Self-signed", letsencrypt: "Let's Encrypt", custom: "Custom certificate", none: "No certificate" } as const;
 
 export function TlsCard() {
+  const ask = useConfirm();
   const qc = useQueryClient();
   const now = useNow(60_000);
   const { data } = useQuery({
@@ -132,7 +134,7 @@ export function TlsCard() {
             </label>
             <div className="flex gap-2">
               {data.mode !== "self-signed" && (
-                <Button type="button" variant="outline" disabled={revert.isPending} onClick={() => confirm("Switch back to a self-signed certificate?") && revert.mutate()}>
+                <Button type="button" variant="outline" disabled={revert.isPending} onClick={() => ask({ title: "Switch back to a self-signed certificate?", confirmLabel: "Switch back" }).then((ok) => ok && revert.mutate())}>
                   Use self-signed
                 </Button>
               )}

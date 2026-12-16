@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/panel/page-header";
 import { PanelCard } from "@/components/panel/panel-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -51,6 +52,7 @@ const sevVariant = (s: string) => (s === "critical" ? "destructive" : s === "war
 const KIND_ICON = { email: Mail, webhook: Globe, telegram: Send } as const;
 
 function Channels({ data, refresh }: { data: Overview; refresh: () => void }) {
+  const ask = useConfirm();
   const [editing, setEditing] = useState<Channel | null>(null);
   const [adding, setAdding] = useState(false);
   const test = useMutation({
@@ -105,7 +107,7 @@ function Channels({ data, refresh }: { data: Overview; refresh: () => void }) {
                   <Button size="icon-sm" variant="ghost" aria-label="Edit" onClick={() => setEditing(c)}>
                     <Pencil />
                   </Button>
-                  <Button size="icon-sm" variant="ghost" aria-label="Delete" onClick={() => confirm(`Delete channel "${c.name}"?`) && del.mutate(c.id)}>
+                  <Button size="icon-sm" variant="ghost" aria-label="Delete" onClick={() => ask({ title: `Delete channel "${c.name}"?`, confirmLabel: "Delete", destructive: true }).then((ok) => ok && del.mutate(c.id))}>
                     <Trash2 />
                   </Button>
                 </span>

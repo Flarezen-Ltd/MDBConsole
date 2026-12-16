@@ -11,6 +11,7 @@ import { PanelCard } from "@/components/panel/panel-card";
 import { JobDialog } from "@/components/panel/job-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -139,6 +140,7 @@ function ReplicaCard({ s, refresh }: { s: Status; refresh: () => void }) {
 }
 
 function AddReplicaCard({ s, refresh }: { s: Status; refresh: () => void }) {
+  const ask = useConfirm();
   const [address, setAddress] = useState(s.address_guess ?? "");
   const [token, setToken] = useState<string | null>(null);
   const make = useMutation({
@@ -204,7 +206,7 @@ function AddReplicaCard({ s, refresh }: { s: Status; refresh: () => void }) {
                         size="icon-sm"
                         variant="ghost"
                         aria-label={`Remove access for ${a.Host}`}
-                        onClick={() => confirm(`Remove replication access for ${a.Host}? That replica will stop receiving changes.`) && revoke.mutate(a)}
+                        onClick={() => ask({ title: `Remove replication access for ${a.Host}?`, description: "That replica will stop receiving changes.", confirmLabel: "Remove", destructive: true }).then((ok) => ok && revoke.mutate(a))}
                       >
                         <Trash2 />
                       </Button>

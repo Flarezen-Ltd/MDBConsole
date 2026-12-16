@@ -10,6 +10,7 @@ import { Markdown } from "@/components/panel/markdown";
 import { formatTime } from "@/lib/format";
 import { JobDialog } from "@/components/panel/job-dialog";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -62,6 +63,7 @@ export function ReleaseList({ releases, empty }: { releases: ReleaseNote[]; empt
 }
 
 export function UpdateCard() {
+  const ask = useConfirm();
   const qc = useQueryClient();
   const { data, isFetching } = useQuery({ queryKey: ["update"], queryFn: () => api.get<UpdateInfo>("/update"), staleTime: 5 * 60_000 });
   const [checking, setChecking] = useState(false);
@@ -69,7 +71,7 @@ export function UpdateCard() {
   async function recheck() {
     setChecking(true);
     try {
-      qc.setQueryData(["update"], await api.get<UpdateInfo>("/update?refresh=1"));
+      qc.setQueryData(["update"], await api.get<UpdateInfo>("/update?refresh=true"));
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "Could not check for updates");
     } finally {
@@ -133,7 +135,7 @@ export function UpdateCard() {
           </div>
         )}
         {data?.available && (
-          <Button onClick={() => confirm("Download and install the update? The panel restarts for a few seconds.") && apply.mutate()} disabled={apply.isPending || !!data.active_job}>
+          <Button onClick={() => ask({ title: "Download and install the update?", description: "The panel restarts for a few seconds.", confirmLabel: "Download & install" }).then((ok) => ok && apply.mutate())} disabled={apply.isPending || !!data.active_job}>
             {apply.isPending ? <Loader2 className="animate-spin" /> : <ArrowUpCircle />} Update to v{data.latest}
           </Button>
         )}

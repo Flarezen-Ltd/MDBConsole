@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { PanelCard } from "@/components/panel/panel-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -139,6 +140,7 @@ function RoleDialog({ role, catalogue, onClose, onSaved }: { role: Role | null; 
 }
 
 export function RolesTab() {
+  const ask = useConfirm();
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["team-roles"], queryFn: () => api.get<RolesResponse>("/team/roles") });
   const [editing, setEditing] = useState<Role | "new" | null>(null);
@@ -183,7 +185,7 @@ export function RolesTab() {
                 <Pencil />
               </Button>
               {!r.builtin && (
-                <Button size="icon-sm" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => confirm(`Delete the role "${r.name}"?`) && del.mutate(r)}>
+                <Button size="icon-sm" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => ask({ title: `Delete the role "${r.name}"?`, confirmLabel: "Delete", destructive: true }).then((ok) => ok && del.mutate(r))}>
                   <Trash2 />
                 </Button>
               )}
