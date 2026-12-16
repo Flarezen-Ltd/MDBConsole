@@ -32,13 +32,9 @@ async fn role_perms(db: &SqlitePool, role_id: i64) -> ApiResult<(String, Vec<Str
     r.map(|(n, p)| (n, parse_perms(&p))).ok_or_else(|| bad("That role does not exist"))
 }
 
-fn valid_username(u: &str) -> bool {
-    let b = u.as_bytes();
-    (3..=32).contains(&b.len()) && b[0].is_ascii_alphanumeric() && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
-}
-
-fn valid_email(e: &str) -> bool {
-    e.is_empty() || (e.len() <= 254 && !e.contains(char::is_whitespace) && e.split_once('@').is_some_and(|(l, d)| !l.is_empty() && d.contains('.')))
+async fn email_taken(db: &SqlitePool, email: &str, except: Option<i64>) -> ApiResult<bool> {
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE lower(email) = lower(?) AND id != ?").bind(email).bind(except.unwrap_or(-1)).fetch_one(db).await?;
+    Ok(n > 0)
 }
 
 // ------------------------------------------------------------ users
@@ -65,11 +61,10 @@ pub async fn users(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<V
 
 #[derive(Deserialize)]
 pub struct CreateUser {
-    username: String,
+    /// The person signs in with this address.
+    email: String,
     #[serde(default)]
     full_name: String,
-    #[serde(default)]
-    email: String,
     role_id: i64,
     /// Leave empty to generate one (shown once).
     #[serde(default)]
@@ -77,20 +72,19 @@ pub struct CreateUser {
 }
 
 pub async fn create_user(State(st): State<AppState>, a: AuthUser, ClientIp(ip): ClientIp, Json(req): Json<CreateUser>) -> ApiResult<Json<Value>> {
-    let username = req.username.trim().to_lowercase();
-    if !valid_username(&username) {
-        return Err(bad("Username must be 3–32 characters: lowercase letters, digits, '.', '_' or '-'"));
+    let email = req.email.trim().to_lowercase();
+    if !auth::valid_email(&email) {
+        return Err(bad("Enter a valid email address — it is what the person signs in with"));
     }
-    if !valid_email(req.email.trim()) || req.full_name.chars().count() > 80 {
-        return Err(bad("Check the name and email address"));
+    if req.full_name.chars().count() > 80 {
+        return Err(bad("The name is too long"));
     }
     let (_, rp) = role_perms(&st.db, req.role_id).await?;
     if !perms::can_grant(&a.permissions, &rp) {
         return Err(ApiError::forbidden("You can't give someone a role with more access than you have"));
     }
-    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE lower(username) = ?").bind(&username).fetch_one(&st.db).await?;
-    if exists > 0 {
-        return Err(ApiError::conflict("That username is taken"));
+    if email_taken(&st.db, &email, None).await? {
+        return Err(ApiError::conflict("Someone already uses that email address"));
     }
     let generated = req.password.is_empty();
     let password = if generated { random_password(16) } else { req.password.clone() };
@@ -98,18 +92,18 @@ pub async fn create_user(State(st): State<AppState>, a: AuthUser, ClientIp(ip): 
         return Err(bad("Password must be at least 10 characters"));
     }
     let id = sqlx::query("INSERT INTO users(username, password_hash, created_at, role_id, full_name, email, must_change_password, created_by) VALUES(?,?,?,?,?,?,1,?)")
-        .bind(&username)
+        .bind(&email)
         .bind(auth::hash_password(&password)?)
         .bind(now())
         .bind(req.role_id)
         .bind(req.full_name.trim())
-        .bind(req.email.trim())
+        .bind(&email)
         .bind(a.id)
         .execute(&st.db)
         .await?
         .last_insert_rowid();
-    audit(&st.db, Some(a.id), Some(&ip.to_string()), "team.user_create", Some(&format!("{username} ({})", role_name_of(&st.db, req.role_id).await))).await;
-    Ok(Json(json!({ "id": id, "username": username, "password": generated.then_some(password) })))
+    audit(&st.db, Some(a.id), Some(&ip.to_string()), "team.user_create", Some(&format!("{email} ({})", role_name_of(&st.db, req.role_id).await))).await;
+    Ok(Json(json!({ "id": id, "email": email, "password": generated.then_some(password) })))
 }
 
 async fn role_name_of(db: &SqlitePool, id: i64) -> String {
@@ -150,10 +144,15 @@ pub async fn update_user(State(st): State<AppState>, a: AuthUser, ClientIp(ip): 
         sqlx::query("UPDATE users SET full_name = ? WHERE id = ?").bind(n.trim()).bind(id).execute(&st.db).await?;
     }
     if let Some(e) = &req.email {
-        if !valid_email(e.trim()) {
+        let e = e.trim().to_lowercase();
+        if !auth::valid_email(&e) {
             return Err(bad("That email address does not look right"));
         }
-        sqlx::query("UPDATE users SET email = ? WHERE id = ?").bind(e.trim()).bind(id).execute(&st.db).await?;
+        if email_taken(&st.db, &e, Some(id)).await? {
+            return Err(ApiError::conflict("Someone already uses that email address"));
+        }
+        sqlx::query("UPDATE users SET email = ? WHERE id = ?").bind(&e).bind(id).execute(&st.db).await?;
+        changes.push(format!("email → {e}"));
     }
     let keeps_manage = |p: &[String]| perms::has(p, "users.manage");
     if let Some(role_id) = req.role_id {
@@ -363,26 +362,3 @@ pub async fn delete_role(State(st): State<AppState>, a: AuthUser, ClientIp(ip): 
     Ok(Json(json!({ "ok": true })))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn usernames() {
-        assert!(valid_username("alice"));
-        assert!(valid_username("a.b-c_9"));
-        assert!(!valid_username("Al"));
-        assert!(!valid_username("-bad"));
-        assert!(!valid_username("has space"));
-        assert!(!valid_username("UPPER"));
-        assert!(!valid_username(&"x".repeat(33)));
-    }
-
-    #[test]
-    fn emails() {
-        assert!(valid_email(""));
-        assert!(valid_email("a@example.com"));
-        assert!(!valid_email("a@b"));
-        assert!(!valid_email("a b@example.com"));
-    }
-}

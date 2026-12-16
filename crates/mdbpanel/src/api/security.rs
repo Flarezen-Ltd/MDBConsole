@@ -82,7 +82,7 @@ pub async fn twofa_setup(State(st): State<AppState>, u: AuthUser, Json(req): Jso
         .bind(u.id)
         .execute(&st.db)
         .await?;
-    let uri = totp::otpauth_uri(&secret, &u.username, ISSUER);
+    let uri = totp::otpauth_uri(&secret, if u.email.is_empty() { &u.username } else { &u.email }, ISSUER);
     Ok(Json(json!({ "secret": secret, "uri": uri, "qr_svg": totp::qr_svg(&uri) })))
 }
 

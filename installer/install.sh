@@ -5,6 +5,7 @@
 #
 # Environment overrides:
 #   MDBPANEL_BINARY=/path/to/mdbpanel   install from a local binary instead of downloading
+#   MDBPANEL_ADMIN_EMAIL=you@example.com  email the first administrator signs in with (asked for when omitted)
 #   MDBPANEL_VERSION=v0.1.0             release to download (default: latest)
 #   MDBPANEL_PORT=34567                 panel port (default: random free port 20000-60000)
 #   MDBPANEL_REPO=owner/repo            GitHub repo hosting the releases
@@ -116,7 +117,20 @@ fi
 # ---------------------------------------------------------------- init
 mkdir -p "$CONF_DIR" "$DATA_DIR" "$LOG_DIR"
 chmod 700 "$CONF_DIR" "$DATA_DIR"
-INIT_JSON="$("$BIN_PATH" --config "$CONF_FILE" init --port "$PORT" --data-dir "$DATA_DIR" --json)"
+EMAIL_RE='^[^[:space:]@,;<>"]+@[^[:space:]@,;<>"]+\.[^[:space:]@,;<>"]+$'
+ADMIN_EMAIL="${MDBPANEL_ADMIN_EMAIL:-}"
+if [[ ! -f $CONF_FILE && -z $ADMIN_EMAIL && -r /dev/tty ]]; then
+  # `curl | bash` has no stdin, so ask on the terminal.
+  for _ in 1 2 3; do
+    read -r -p "Email address for the first administrator (you sign in with it): " ADMIN_EMAIL </dev/tty || true
+    [[ $ADMIN_EMAIL =~ $EMAIL_RE ]] && break
+    warn "That does not look like an email address."; ADMIN_EMAIL=""
+  done
+fi
+if [[ -n $ADMIN_EMAIL && ! $ADMIN_EMAIL =~ $EMAIL_RE ]]; then die "MDBPANEL_ADMIN_EMAIL is not a valid email address."; fi
+INIT_ARGS=(--port "$PORT" --data-dir "$DATA_DIR" --json)
+[[ -n $ADMIN_EMAIL ]] && INIT_ARGS+=(--email "$ADMIN_EMAIL")
+INIT_JSON="$("$BIN_PATH" --config "$CONF_FILE" init "${INIT_ARGS[@]}")"
 ADMIN_USER="$(sed -nE 's/.*"username":"([^"]*)".*/\1/p' <<<"$INIT_JSON")"
 ADMIN_PASS="$(sed -nE 's/.*"password":"([^"]*)".*/\1/p' <<<"$INIT_JSON")"
 ok "Panel initialised"
@@ -186,7 +200,11 @@ echo "${c_bold}${c_green}  MDBConsole installed successfully!${c_reset}"
 echo "  ──────────────────────────────────────────────"
 echo "  Panel URL : ${c_bold}https://${PUBLIC_IP}:${PORT}${c_reset}"
 if [[ -n $ADMIN_PASS ]]; then
-  echo "  Username  : ${c_bold}${ADMIN_USER}${c_reset}"
+  if [[ $ADMIN_USER == *@* ]]; then
+    echo "  Email     : ${c_bold}${ADMIN_USER}${c_reset}"
+  else
+    echo "  Login     : ${c_bold}${ADMIN_USER}${c_reset}  (you will be asked to add your email after signing in)"
+  fi
   echo "  Password  : ${c_bold}${ADMIN_PASS}${c_reset}"
 else
   echo "  Login     : existing credentials (reset with: mdbpanel reset-password)"

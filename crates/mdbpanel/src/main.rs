@@ -51,7 +51,10 @@ enum Cmd {
         /// Data directory
         #[arg(long, default_value = "/var/lib/mdbpanel")]
         data_dir: PathBuf,
-        /// Admin username
+        /// Email address the first administrator signs in with
+        #[arg(long)]
+        email: Option<String>,
+        /// Administrator login to use when no email is given (signs in with this once, then adds an email)
         #[arg(long, default_value = "admin")]
         username: String,
         /// Disable TLS (development only)
@@ -64,9 +67,10 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Reset (or create) an admin user's password and print the new one
+    /// Reset (or create) a user's password and print the new one. Also re-enables the account.
     ResetPassword {
-        #[arg(long, default_value = "admin")]
+        /// The user's email address (or legacy username)
+        #[arg(long, alias = "email", default_value = "admin")]
         username: String,
         /// Use this password instead of a random one
         #[arg(long)]
@@ -75,7 +79,8 @@ enum Cmd {
     /// Turn off two-factor authentication for a user (lost phone and recovery codes)
     #[command(name = "disable-2fa")]
     Disable2fa {
-        #[arg(long, default_value = "admin")]
+        /// The user's email address (or legacy username)
+        #[arg(long, alias = "email", default_value = "admin")]
         username: String,
     },
     /// Switch back to the binary kept before the last self-update
@@ -98,7 +103,12 @@ async fn main() -> Result<()> {
 
     match cli.cmd {
         Cmd::Serve => serve(Config::load(&cfg_path)?).await,
-        Cmd::Init { port, data_dir, username, no_tls, dev, json } => {
+        Cmd::Init { port, data_dir, email, username, no_tls, dev, json } => {
+            let login = match &email {
+                Some(e) if auth::valid_email(e) => e.trim().to_lowercase(),
+                Some(e) => bail!("'{e}' is not a valid email address"),
+                None => username,
+            };
             let cfg = if cfg_path.exists() {
                 Config::load(&cfg_path)?
             } else {
@@ -111,7 +121,7 @@ async fn main() -> Result<()> {
             let pool = db::open(&cfg.db_path()).await?;
             let password = if auth::user_count(&pool).await? == 0 {
                 let p = util::random_password(16);
-                auth::upsert_user(&pool, &username, &p).await?;
+                auth::upsert_user(&pool, &login, &p).await?;
                 Some(p)
             } else {
                 None
@@ -122,13 +132,13 @@ async fn main() -> Result<()> {
             if json {
                 println!(
                     "{}",
-                    serde_json::json!({ "port": cfg.port, "username": username, "password": password, "tls": cfg.tls })
+                    serde_json::json!({ "port": cfg.port, "username": login, "email": login.contains('@').then_some(&login), "password": password, "tls": cfg.tls })
                 );
             } else {
                 println!("Config   : {}", cfg_path.display());
                 println!("Port     : {}", cfg.port);
                 match password {
-                    Some(p) => println!("Username : {username}\nPassword : {p}"),
+                    Some(p) => println!("Login    : {login}\nPassword : {p}"),
                     None => println!("Admin user already exists (use `mdbpanel reset-password`)"),
                 }
             }
@@ -143,20 +153,20 @@ async fn main() -> Result<()> {
             }
             auth::upsert_user(&pool, &username, &p).await?;
             db::audit(&pool, None, None, "auth.password_reset_cli", Some(&username)).await;
-            println!("Username : {username}\nPassword : {p}");
+            println!("Login    : {username}\nPassword : {p}");
             Ok(())
         }
         Cmd::Disable2fa { username } => {
             let cfg = Config::load(&cfg_path)?;
             let pool = db::open(&cfg.db_path()).await?;
-            let done = sqlx::query("UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = 0 WHERE username = ?")
+            let done = sqlx::query("UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = 0 WHERE lower(username) = lower(?1) OR lower(email) = lower(?1)")
                 .bind(&username)
                 .execute(&pool)
                 .await?;
             if done.rows_affected() == 0 {
                 bail!("no such user: {username}");
             }
-            sqlx::query("DELETE FROM recovery_codes WHERE user_id IN (SELECT id FROM users WHERE username = ?)").bind(&username).execute(&pool).await?;
+            sqlx::query("DELETE FROM recovery_codes WHERE user_id IN (SELECT id FROM users WHERE lower(username) = lower(?1) OR lower(email) = lower(?1))").bind(&username).execute(&pool).await?;
             db::audit(&pool, None, None, "auth.2fa_disabled_cli", Some(&username)).await;
             println!("Two-factor authentication disabled for {username}");
             Ok(())

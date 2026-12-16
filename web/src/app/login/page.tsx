@@ -19,7 +19,7 @@ const highlights = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("admin");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -36,7 +36,7 @@ export default function LoginPage() {
         router.replace("/");
         return;
       }
-      const res = await api.post<{ needs_2fa?: boolean; ticket?: string }>("/auth/login", { username, password });
+      const res = await api.post<{ needs_2fa?: boolean; ticket?: string }>("/auth/login", { email, password });
       if (res.needs_2fa && res.ticket) {
         setTicket(res.ticket);
         setCode("");
@@ -126,14 +126,25 @@ export default function LoginPage() {
           ) : (
             <>
               <h2 className="text-xl font-semibold tracking-tight">Sign in</h2>
-              <p className="mt-1 text-[13px] text-muted-foreground">Sign in to MDBConsole with the credentials printed by the installer.</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">Sign in with your email address and password.</p>
 
               <div className="mt-7 space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="username" className="text-[13px]">
-                    Username
+                  <Label htmlFor="email" className="text-[13px]">
+                    Email
                   </Label>
-                  <Input id="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} className="h-9" required />
+                  <Input
+                    id="email"
+                    type="text"
+                    inputMode="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    className="h-9"
+                    autoFocus
+                    required
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="password" className="text-[13px]">
@@ -146,7 +157,6 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="h-9"
-                    autoFocus
                     required
                   />
                 </div>

@@ -36,6 +36,9 @@ pub async fn enforce(State(st): State<AppState>, mut req: Request, next: Next) -
         if user.must_change_password {
             return ApiError::forbidden("Your administrator requires you to choose a new password first.").with_code("password_change_required").into_response();
         }
+        if user.email_required {
+            return ApiError::forbidden("Add your email address first. It is what you sign in with.").with_code("email_required").into_response();
+        }
         if user.two_factor_required {
             return ApiError::forbidden(format!("The {} role requires two-factor authentication. Set it up first.", user.role)).with_code("two_factor_required").into_response();
         }

@@ -53,11 +53,11 @@ The installer:
 5. configures the firewall (your SSH port is detected and kept open),
 6. starts the `mdbpanel` systemd service.
 
-When it finishes it prints the panel URL, username and password. **Save the password; it is shown only once.**
+When it finishes it prints the panel URL, the administrator email and a password. The installer asks for the administrator's email address (or reads `MDBPANEL_ADMIN_EMAIL`). **Save the password; it is shown only once.**
 
 ```
   Panel URL : https://203.0.113.10:34567
-  Username  : admin
+  Email     : you@example.com
   Password  : ********
 ```
 
@@ -70,6 +70,7 @@ Set these as environment variables, for example `curl ... | sudo MDBPANEL_PORT=4
 | Variable | Meaning |
 |---|---|
 | `MDBPANEL_PORT` | Use this port instead of a random one |
+| `MDBPANEL_ADMIN_EMAIL` | Email address the first administrator signs in with (asked for if omitted) |
 | `MDBPANEL_VERSION` | Install a specific release such as `v1.0.0` (default: latest) |
 | `MDBPANEL_REPO` | Download from another `owner/repo` |
 | `MDBPANEL_TOKEN` | GitHub token with read access, only needed while the repository is private |
@@ -81,7 +82,7 @@ Re-running the installer on a server that already has the panel keeps the existi
 
 ## First steps
 
-1. Open the URL and sign in.
+1. Open the URL and sign in with your **email address** and the password the installer printed.
 2. Go to **MariaDB Server** and install a version. A live log shows progress.
 3. Go to **Settings** and turn on **two-factor authentication**.
 4. Go to **Backups**, create a **recovery key**, add an S3 destination and set schedules (see below).
@@ -104,9 +105,9 @@ mdbpanel info                    # show the configuration (port, data dir)
 Run these on the server:
 
 ```bash
-mdbpanel reset-password                      # new random password for "admin" (also re-enables the account)
-mdbpanel reset-password --password 'Your-new-long-password'
-mdbpanel disable-2fa --username admin        # lost your phone and recovery codes
+mdbpanel reset-password --email you@example.com     # new random password (also re-enables the account)
+mdbpanel reset-password --email you@example.com --password 'Your-new-long-password'
+mdbpanel disable-2fa --email you@example.com       # lost your phone and recovery codes
 ```
 
 ### MariaDB
@@ -166,9 +167,11 @@ Add and remove allow/deny rules from **Firewall**. The panel refuses changes tha
 
 ### Team and roles
 
+People sign in with their **email address** and password. Accounts created before email sign-in existed sign in with their old username once, then are asked to add an email address.
+
 **Team & roles** (Administrators, and anyone whose role has *Manage team and roles*).
 
-- **People:** add accounts with a username, name, email and a role. Leave the password empty to generate a temporary one; it is shown once, and the person must choose their own at first sign-in. You can edit, disable, delete, reset a password, reset 2FA, or sign someone out everywhere.
+- **People:** add accounts with an email address (what they sign in with), a name and a role. Leave the password empty to generate a temporary one; it is shown once, and the person must choose their own at first sign-in. You can edit, disable, delete, reset a password, reset 2FA, or sign someone out everywhere.
 - **Roles:** a role is a list of permissions (view and manage for each area, plus *Open phpMyAdmin*, *Restore*, *Manage HTTPS and updates*, *Manage team and roles*). Built-in roles:
 
 | Role | For | Can |

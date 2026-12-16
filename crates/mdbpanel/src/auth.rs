@@ -38,23 +38,39 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
     }
 }
 
-/// Create the user or overwrite its password.
-pub async fn upsert_user(db: &SqlitePool, username: &str, password: &str) -> Result<()> {
+/// A plausible email address: `local@domain.tld`, no whitespace or separators that could break headers.
+pub fn valid_email(e: &str) -> bool {
+    let e = e.trim();
+    e.len() <= 254
+        && !e.contains(|c: char| c.is_whitespace() || c.is_control() || matches!(c, ',' | ';' | '<' | '>' | '"' | '(' | ')' | '\\'))
+        && e.split_once('@').is_some_and(|(l, d)| !l.is_empty() && l.len() <= 64 && !d.contains('@') && d.contains('.') && !d.starts_with('.') && !d.ends_with('.') && !d.contains(".."))
+}
+
+/// Set the password of the account identified by `login` (email, or a legacy username), creating
+/// it when it does not exist. Used by the installer and the recovery CLI. Re-enables the account.
+pub async fn upsert_user(db: &SqlitePool, login: &str, password: &str) -> Result<()> {
     let hash = hash_password(password)?;
-    sqlx::query(
-        "INSERT INTO users(username, password_hash, created_at) VALUES(?, ?, ?)
-         ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash, disabled = 0, must_change_password = 0",
-    )
-    .bind(username)
-    .bind(hash)
-    .bind(now())
-    .execute(db)
-    .await?;
-    // Changing a password invalidates all existing sessions of that user.
-    sqlx::query("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)")
-        .bind(username)
-        .execute(db)
-        .await?;
+    let login = login.trim();
+    let found: Option<i64> = sqlx::query_scalar("SELECT id FROM users WHERE lower(email) = lower(?1) OR lower(username) = lower(?1) LIMIT 1").bind(login).fetch_optional(db).await?;
+    let id = match found {
+        Some(id) => {
+            sqlx::query("UPDATE users SET password_hash = ?, disabled = 0, must_change_password = 0 WHERE id = ?").bind(&hash).bind(id).execute(db).await?;
+            id
+        }
+        None => {
+            let email = if login.contains('@') { login.to_lowercase() } else { String::new() };
+            sqlx::query("INSERT INTO users(username, password_hash, created_at, email) VALUES(?, ?, ?, ?)")
+                .bind(login.to_lowercase())
+                .bind(&hash)
+                .bind(now())
+                .bind(email)
+                .execute(db)
+                .await?
+                .last_insert_rowid()
+        }
+    };
+    // A new password ends every existing session of that user.
+    sqlx::query("DELETE FROM sessions WHERE user_id = ?").bind(id).execute(db).await?;
     Ok(())
 }
 
@@ -101,12 +117,15 @@ pub struct AuthUser {
     pub id: i64,
     pub username: String,
     pub full_name: String,
+    pub email: String,
     pub role_id: i64,
     pub role: String,
     /// Permission ids granted by the role ("*" = everything).
     pub permissions: Vec<String>,
     /// An administrator set this password; it must be replaced before anything else works.
     pub must_change_password: bool,
+    /// Older accounts signed in with a username; they must add an email address first.
+    pub email_required: bool,
     /// The role demands two-factor authentication and it is not set up yet.
     pub two_factor_required: bool,
     pub totp_enabled: bool,
@@ -119,7 +138,7 @@ impl AuthUser {
 
     /// True while the account must finish securing itself before using the panel.
     pub fn gated(&self) -> bool {
-        self.must_change_password || self.two_factor_required
+        self.must_change_password || self.two_factor_required || self.email_required
     }
 }
 
@@ -142,11 +161,11 @@ impl FromRequestParts<AppState> for AuthUser {
     }
 }
 
-type SessionRow = (i64, String, String, i64, String, String, i64, i64, i64);
+type SessionRow = (i64, String, String, String, i64, String, String, i64, i64, i64);
 
 pub async fn lookup_session(db: &SqlitePool, token: &str) -> Result<Option<AuthUser>> {
     let row: Option<SessionRow> = sqlx::query_as(
-        "SELECT u.id, u.username, u.full_name, u.role_id, r.name, r.permissions, u.must_change_password, r.require_2fa, u.totp_enabled
+        "SELECT u.id, u.username, u.full_name, u.email, u.role_id, r.name, r.permissions, u.must_change_password, r.require_2fa, u.totp_enabled
          FROM sessions s JOIN users u ON u.id = s.user_id JOIN roles r ON r.id = u.role_id
          WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0",
     )
@@ -154,8 +173,10 @@ pub async fn lookup_session(db: &SqlitePool, token: &str) -> Result<Option<AuthU
     .bind(now())
     .fetch_optional(db)
     .await?;
-    Ok(row.map(|(id, username, full_name, role_id, role, perms, must_change, require_2fa, totp)| AuthUser {
+    Ok(row.map(|(id, username, full_name, email, role_id, role, perms, must_change, require_2fa, totp)| AuthUser {
         id,
+        email_required: email.is_empty(),
+        email,
         username,
         full_name,
         role_id,
@@ -290,6 +311,15 @@ mod tests {
         let id = t.create(7);
         t.take(&id);
         assert_eq!(t.peek(&id), None);
+    }
+
+    #[test]
+    fn email_validation() {
+        assert!(valid_email("alice@example.com"));
+        assert!(valid_email(" Bob.Smith+tag@mail.example.co.uk "));
+        for bad in ["", "alice", "alice@example", "@example.com", "a b@example.com", "a@@example.com", "a@example..com", "a@.example.com", "a@example.com\r\nBcc: x@y.z", "a,b@example.com", "<a@example.com>"] {
+            assert!(!valid_email(bad), "{bad}");
+        }
     }
 
     #[test]

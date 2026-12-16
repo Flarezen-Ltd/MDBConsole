@@ -77,6 +77,7 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
         .route("/auth/password", post(auth::change_password))
+        .route("/auth/email", post(auth::set_email))
         .route("/system/info", get(system::info))
         .route("/jobs", get(jobs::list))
         .route("/jobs/{id}", get(jobs::get))

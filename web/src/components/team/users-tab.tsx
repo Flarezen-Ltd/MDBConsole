@@ -44,14 +44,13 @@ function PasswordReveal({ title, username, password, onClose }: { title: string;
 }
 
 function CreateDialog({ roles, onClose, onCreated }: { roles: RolesResponse["roles"]; onClose: () => void; onCreated: (u: string, pw: string | null) => void }) {
-  const [username, setUsername] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [roleId, setRoleId] = useState(String(roles.find((r) => r.name === "Read-only")?.id ?? roles[0]?.id ?? ""));
   const [password, setPassword] = useState("");
   const create = useMutation({
-    mutationFn: () => api.post<{ username: string; password: string | null }>("/team/users", { username, full_name: fullName, email, role_id: Number(roleId), password }),
-    onSuccess: (r) => onCreated(r.username, r.password),
+    mutationFn: () => api.post<{ email: string; password: string | null }>("/team/users", { email, full_name: fullName, role_id: Number(roleId), password }),
+    onSuccess: (r) => onCreated(r.email, r.password),
     onError: (e) => toast.error(err(e, "Could not create the account")),
   });
   const role = roles.find((r) => String(r.id) === roleId);
@@ -60,7 +59,7 @@ function CreateDialog({ roles, onClose, onCreated }: { roles: RolesResponse["rol
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add a person</DialogTitle>
-          <DialogDescription>They sign in with the username and a temporary password, then choose their own.</DialogDescription>
+          <DialogDescription>They sign in with their email and a temporary password, then choose their own.</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -71,8 +70,8 @@ function CreateDialog({ roles, onClose, onCreated }: { roles: RolesResponse["rol
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="nu-user">Username</Label>
-              <Input id="nu-user" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="alice" required autoComplete="off" />
+              <Label htmlFor="nu-email">Email (they sign in with it)</Label>
+              <Input id="nu-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="alice@example.com" required autoComplete="off" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="nu-name">Full name</Label>
@@ -80,10 +79,6 @@ function CreateDialog({ roles, onClose, onCreated }: { roles: RolesResponse["rol
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="nu-email">Email</Label>
-              <Input id="nu-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="alice@example.com" />
-            </div>
             <div className="space-y-1.5">
               <Label htmlFor="nu-role">Role</Label>
               <NativeSelect id="nu-role" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
@@ -129,7 +124,7 @@ function EditDialog({ person, roles, isSelf, onClose, onSaved }: { person: Perso
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Edit {person.username}</DialogTitle>
+          <DialogTitle>Edit {person.email || person.username}</DialogTitle>
           <DialogDescription>Changing the role signs them out so the new access applies right away.</DialogDescription>
         </DialogHeader>
         <form
@@ -144,8 +139,8 @@ function EditDialog({ person, roles, isSelf, onClose, onSaved }: { person: Perso
             <Input id="eu-name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="eu-email">Email</Label>
-            <Input id="eu-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Label htmlFor="eu-email">Email (used to sign in)</Label>
+            <Input id="eu-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="eu-role">Role {isSelf && <span className="text-muted-foreground">(you can&apos;t change your own)</span>}</Label>
@@ -183,7 +178,7 @@ export function UsersTab() {
     mutationFn: (p: Person) => api.post<{ password: string | null }>(`/team/users/${p.id}/password`, {}),
     onSuccess: (r, p) => {
       refresh();
-      if (r.password) setReveal({ title: "New temporary password", username: p.username, password: r.password });
+      if (r.password) setReveal({ title: "New temporary password", username: p.email || p.username, password: r.password });
     },
     onError: fail,
   });
@@ -228,14 +223,13 @@ export function UsersTab() {
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/12 text-sm font-semibold text-primary">{(p.full_name || p.username)[0]?.toUpperCase()}</span>
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
-                  {p.full_name || p.username}
+                  {p.full_name || p.email || p.username}
                   {self && <Badge variant="secondary">You</Badge>}
                   {p.disabled && <Badge variant="destructive">Disabled</Badge>}
                   {!p.disabled && p.must_change_password && <Badge variant="secondary">Must set password</Badge>}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {p.username}
-                  {p.email && ` · ${p.email}`}
+                  {p.email || `${p.email || p.username} (no email yet)`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -246,18 +240,18 @@ export function UsersTab() {
                 </span>
               </div>
               <DropdownMenu>
-                <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`Actions for ${p.username}`}><MoreHorizontal /></Button>} />
+                <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`Actions for ${p.email || p.username}`}><MoreHorizontal /></Button>} />
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuItem onClick={() => setEditing(p)}>
                     <Pencil /> Edit
                   </DropdownMenuItem>
                   {!self && (
-                    <DropdownMenuItem onClick={() => confirm(`Set a new temporary password for ${p.username}? They are signed out and must choose their own.`) && resetPw.mutate(p)}>
+                    <DropdownMenuItem onClick={() => confirm(`Set a new temporary password for ${p.email || p.username}? They are signed out and must choose their own.`) && resetPw.mutate(p)}>
                       <KeyRound /> Reset password
                     </DropdownMenuItem>
                   )}
                   {p.totp_enabled && (
-                    <DropdownMenuItem onClick={() => confirm(`Turn off two-factor authentication for ${p.username}?`) && reset2fa.mutate(p)}>
+                    <DropdownMenuItem onClick={() => confirm(`Turn off two-factor authentication for ${p.email || p.username}?`) && reset2fa.mutate(p)}>
                       <ShieldOff /> Reset 2FA
                     </DropdownMenuItem>
                   )}
@@ -272,7 +266,7 @@ export function UsersTab() {
                       <DropdownMenuItem onClick={() => setDisabled.mutate({ p, disabled: !p.disabled })}>
                         {p.disabled ? <UserCheck /> : <UserX />} {p.disabled ? "Enable account" : "Disable account"}
                       </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onClick={() => confirm(`Delete ${p.username}? This cannot be undone.`) && del.mutate(p)}>
+                      <DropdownMenuItem variant="destructive" onClick={() => confirm(`Delete ${p.email || p.username}? This cannot be undone.`) && del.mutate(p)}>
                         <Trash2 /> Delete
                       </DropdownMenuItem>
                     </>

@@ -2,11 +2,14 @@ export interface Me {
   id: number;
   username: string;
   full_name: string;
+  email: string;
   role_id: number;
   role: string;
   /** Permission ids granted by the role; "*" means everything. */
   permissions: string[];
   must_change_password: boolean;
+  /** Older accounts signed in with a username and must add an email first. */
+  email_required: boolean;
   two_factor_required: boolean;
   totp_enabled: boolean;
 }

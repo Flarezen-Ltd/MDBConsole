@@ -133,7 +133,7 @@ function UserMenu({ me }: { me?: Me }) {
     qc.clear();
     router.replace("/login");
   }
-  const initial = me?.username?.[0]?.toUpperCase() ?? "·";
+  const initial = (me?.full_name || me?.email || me?.username)?.[0]?.toUpperCase() ?? "·";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -142,14 +142,14 @@ function UserMenu({ me }: { me?: Me }) {
             <span className="grid size-6 place-items-center rounded-full bg-primary/12 text-[11px] font-semibold text-primary">
               {initial}
             </span>
-            <span className="hidden text-[13px] sm:inline">{me?.username ?? "…"}</span>
+            <span className="hidden text-[13px] sm:inline">{me?.full_name || me?.email || me?.username || "…"}</span>
           </Button>
         }
       />
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="text-xs text-muted-foreground">
-            Signed in as {me?.username}
+            Signed in as {me?.email || me?.username}
             {me?.role && <span className="mt-0.5 block font-normal">{me.role}</span>}
           </DropdownMenuLabel>
         </DropdownMenuGroup>
@@ -172,7 +172,7 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
   const { me, can, isError } = useMe();
   const group = NAV.find((g) => g.items.some((i) => isActive(pathname, i.href)));
   const current = group?.items.find((i) => isActive(pathname, i.href));
-  const gated = !!me && (me.must_change_password || me.two_factor_required);
+  const gated = !!me && (me.must_change_password || me.email_required || me.two_factor_required);
   const allowed = !current || can(current.perm);
 
   // A role without the dashboard lands on the first page it can open instead.

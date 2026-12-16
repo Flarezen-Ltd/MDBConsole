@@ -85,7 +85,7 @@ pub fn policy(method: &Method, path: &str) -> Policy {
     let get = method == Method::GET;
     match path {
         "/health" | "/auth/login" | "/auth/login/2fa" | "/cluster/node/join" | "/cluster/node/snapshot" => Public,
-        "/auth/me" | "/auth/logout" | "/auth/password" | "/auth/2fa" | "/auth/2fa/setup" | "/auth/2fa/enable" | "/auth/2fa/disable" | "/auth/2fa/recovery" => Gate,
+        "/auth/me" | "/auth/logout" | "/auth/password" | "/auth/email" | "/auth/2fa" | "/auth/2fa/setup" | "/auth/2fa/enable" | "/auth/2fa/disable" | "/auth/2fa/recovery" => Gate,
 
         "/system/info" | "/metrics" | "/metrics/latest" | "/mariadb/processlist" | "/mariadb/global-status" | "/mariadb/innodb-status" | "/mariadb/slowlog" => Perm(&["monitoring.view"]),
         "/jobs" | "/jobs/{id}" | "/jobs/{id}/logs" | "/jobs/{id}/ws" => Perm(&["jobs.view"]),

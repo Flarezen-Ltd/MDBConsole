@@ -12,12 +12,14 @@ use serde_json::{json, Value};
 
 #[derive(Deserialize)]
 pub struct LoginReq {
-    username: String,
+    /// The account's email address. (Older accounts without an email still use their username.)
+    #[serde(alias = "username")]
+    email: String,
     password: String,
 }
 
-// A real hash verified when the username doesn't exist, so response timing
-// doesn't reveal which usernames are valid.
+// A real hash verified when the account doesn't exist, so response timing
+// doesn't reveal which emails are registered.
 fn dummy_hash() -> &'static str {
     static H: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     H.get_or_init(|| auth::hash_password(&crate::util::random_token::<16>()).unwrap_or_default())
@@ -33,8 +35,8 @@ pub async fn login(
     if let Some(secs) = st.limiter.blocked(ip) {
         return Err(ApiError::too_many(format!("Too many failed attempts. Try again in {secs} seconds.")));
     }
-    let row: Option<(i64, String)> = sqlx::query_as("SELECT id, password_hash FROM users WHERE lower(username) = lower(?) AND disabled = 0")
-        .bind(req.username.trim())
+    let row: Option<(i64, String)> = sqlx::query_as("SELECT id, password_hash FROM users WHERE disabled = 0 AND (lower(email) = lower(?1) OR (email = '' AND lower(username) = lower(?1)))")
+        .bind(req.email.trim())
         .fetch_optional(&st.db)
         .await?;
     let ok = match &row {
@@ -47,8 +49,8 @@ pub async fn login(
     let ip_s = ip.to_string();
     if !ok {
         st.limiter.record_failure(ip);
-        audit(&st.db, None, Some(&ip_s), "auth.login_failed", Some(req.username.trim())).await;
-        return Err(ApiError::new(axum::http::StatusCode::UNAUTHORIZED, "Invalid username or password"));
+        audit(&st.db, None, Some(&ip_s), "auth.login_failed", Some(req.email.trim())).await;
+        return Err(ApiError::new(axum::http::StatusCode::UNAUTHORIZED, "Invalid email or password"));
     }
     let (user_id, _) = row.unwrap();
     let needs_2fa: i64 = sqlx::query_scalar("SELECT totp_enabled FROM users WHERE id = ?").bind(user_id).fetch_one(&st.db).await?;
@@ -58,7 +60,7 @@ pub async fn login(
         return Ok((jar, Json(json!({ "needs_2fa": true, "ticket": ticket }))));
     }
     st.limiter.reset(ip);
-    finish_login(&st, jar, user_id, req.username.trim(), &ip_s, &headers).await
+    finish_login(&st, jar, user_id, req.email.trim(), &ip_s, &headers).await
 }
 
 async fn finish_login(
@@ -169,4 +171,30 @@ pub async fn change_password(
     auth::set_password(&st.db, u.id, &req.new, false, token.as_deref()).await?;
     audit(&st.db, Some(u.id), Some(&ip.to_string()), "auth.password_changed", None).await;
     Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+pub struct SetEmailReq {
+    email: String,
+    /// Re-entered so a borrowed, unlocked session can't redirect the account.
+    password: String,
+}
+
+/// Set or change the sign-in email of the signed-in account.
+pub async fn set_email(State(st): State<AppState>, ClientIp(ip): ClientIp, u: AuthUser, Json(req): Json<SetEmailReq>) -> ApiResult<Json<Value>> {
+    let email = req.email.trim().to_lowercase();
+    if !auth::valid_email(&email) {
+        return Err(ApiError::bad_request("Enter a valid email address"));
+    }
+    let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?").bind(u.id).fetch_one(&st.db).await?;
+    if !auth::verify_password(&req.password, &hash) {
+        return Err(ApiError::bad_request("Password is incorrect"));
+    }
+    let taken: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE lower(email) = ? AND id != ?").bind(&email).bind(u.id).fetch_one(&st.db).await?;
+    if taken > 0 {
+        return Err(ApiError::conflict("Another account already uses that email address"));
+    }
+    sqlx::query("UPDATE users SET email = ? WHERE id = ?").bind(&email).bind(u.id).execute(&st.db).await?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "auth.email_changed", Some(&email)).await;
+    Ok(Json(json!({ "ok": true, "email": email })))
 }
