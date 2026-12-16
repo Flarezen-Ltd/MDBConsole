@@ -204,7 +204,7 @@ export default function LoginPage() {
           <p className="mt-6 border-t pt-4 text-xs text-muted-foreground">
             Lost access or locked out?{" "}
             <a
-              href="https://github.com/Flarezen-Ltd/MDBConsole#locked-out"
+              href="https://mdbconsole.com/docs/cli/#reset-password"
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-foreground underline underline-offset-2"
