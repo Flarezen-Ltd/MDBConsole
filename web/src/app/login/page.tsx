@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, CloudUpload, GitFork, Loader2, ShieldCheck } from "lucide-react";
+import { Activity, CloudUpload, Eye, EyeOff, GitFork, Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +25,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [ticket, setTicket] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [showPw, setShowPw] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -150,15 +151,26 @@ export default function LoginPage() {
                   <Label htmlFor="password" className="text-[13px]">
                     Password
                   </Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="h-9"
-                    required
-                  />
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPw ? "text" : "password"}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="h-9 pr-9"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPw(!showPw)}
+                      aria-label={showPw ? "Hide password" : "Show password"}
+                      className="absolute inset-y-0 right-0 grid w-9 place-items-center text-muted-foreground hover:text-foreground"
+                    >
+                      {showPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
             </>
@@ -186,8 +198,16 @@ export default function LoginPage() {
           )}
 
           <p className="mt-6 border-t pt-4 text-xs text-muted-foreground">
-            Lost access? Run <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">mdbpanel reset-password</code> (or{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">disable-2fa</code>) on the server.
+            Lost access or locked out?{" "}
+            <a
+              href="https://github.com/Flarezen-Ltd/MDBConsole#locked-out"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-foreground underline underline-offset-2"
+            >
+              See how to reset your password or disable 2FA
+            </a>
+            .
           </p>
         </form>
       </div>
