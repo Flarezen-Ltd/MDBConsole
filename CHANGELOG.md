@@ -8,12 +8,7 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
-## [1.4.1] - 2026-12-16
-
-### Changed
-- Buttons, links, menus, tabs, switches and other clickable controls now show the pointer (hand) cursor; disabled ones show "not allowed".
-
-## [1.4.0] - 2026-12-16
+## [1.5.0] - 2026-12-16
 
 ### Added
 - **Import & migrate** page. Bring an existing MySQL 5.7 / 8.x / 8.4 or MariaDB database here in two ways:
@@ -22,6 +17,13 @@ Changes that are not released yet go under **Unreleased**.
 - **Files already on the server**: copy a big dump into the inbox folder (`/var/lib/mdbpanel/imports/inbox`) with `scp`/`rsync` and import it from there, with no browser upload. The file is read in place and never deleted.
 - New permission `import.run` (Administrator and DBA roles).
 - Backup files from MariaDB 11.x (`/*M!999999\- sandbox mode */` header) are accepted.
+
+## [1.4.1] - 2026-12-16
+
+### Changed
+- Buttons, links, menus, tabs, switches and other clickable controls now show the pointer (hand) cursor; disabled ones show "not allowed".
+
+## [1.4.0] - 2026-12-16
 
 ### Added
 - **Your profile** page: set your name, job title, phone and a **profile photo** (cropped and resized in the browser). The top-right corner shows your email until you set a name, then your name and photo; the menu shows name, email and role.
@@ -94,6 +96,7 @@ First release.
 - Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
 
 [Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...HEAD
+[1.5.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.2.0...v1.3.0
