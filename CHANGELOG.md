@@ -8,6 +8,11 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-16
+
+### Changed
+- New MDBConsole logo: wordmark, app icon, favicon and README images.
+
 ## [1.5.2] - 2026-12-16
 
 ### Fixed
@@ -110,6 +115,7 @@ First release.
 - Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
 
 [Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...HEAD
+[1.5.3]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...v1.5.0
