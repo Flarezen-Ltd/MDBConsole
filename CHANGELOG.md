@@ -8,6 +8,15 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-16
+
+### Changed
+- The installer shows an MDBConsole banner, numbered steps (1/6 … 6/6) and a live spinner with elapsed time while packages install and the download runs, so a slow server no longer looks stuck. The summary now includes the docs link and the lost-access guide.
+- Sign-in page: "Lost access?" links to the CLI guide at mdbconsole.com/docs/cli/#reset-password.
+
+### Fixed
+- Installer: if the first package install fails (for example a damaged dnf cache), it cleans the cache and tries once more instead of stopping.
+
 ## [1.5.3] - 2026-12-16
 
 ### Changed
@@ -118,6 +127,7 @@ First release.
 - Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
 
 [Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...HEAD
+[1.5.4]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.5.0...v1.5.1
