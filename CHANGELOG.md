@@ -8,6 +8,9 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
+### Changed
+- Buttons, links, menus, tabs, switches and other clickable controls now show the pointer (hand) cursor; disabled ones show "not allowed".
+
 ## [1.4.0] - 2026-12-16
 
 ### Added
