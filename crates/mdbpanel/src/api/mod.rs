@@ -5,6 +5,7 @@ pub mod cluster;
 pub mod config;
 pub mod databases;
 pub mod firewall;
+pub mod imports;
 pub mod jobs;
 pub mod mariadb;
 pub mod metrics;
@@ -67,6 +68,16 @@ pub fn router(state: AppState) -> Router {
         .route("/team/users/{id}/revoke-sessions", post(team::revoke_sessions))
         .route("/team/roles", get(team::roles).post(team::create_role))
         .route("/team/roles/{id}", post(team::update_role).delete(team::delete_role))
+        .route("/imports", get(imports::overview))
+        .route("/imports/uploads", post(imports::create_upload))
+        .route("/imports/uploads/{id}", get(imports::get_upload).delete(imports::delete_upload))
+        .route("/imports/uploads/{id}/chunk", post(imports::chunk).layer(axum::extract::DefaultBodyLimit::max(17 * 1024 * 1024)))
+        .route("/imports/uploads/{id}/scan", post(imports::scan_upload))
+        .route("/imports/file", post(imports::start_file))
+        .route("/imports/remote/scan", post(imports::remote_scan))
+        .route("/imports/remote/start", post(imports::remote_start))
+        .route("/imports/{id}", get(imports::detail))
+        .route("/imports/{id}/cancel", post(imports::cancel))
         .route("/audit", get(security::audit_list))
         .route("/tls", get(tls::status))
         .route("/tls/issue", post(tls::issue))

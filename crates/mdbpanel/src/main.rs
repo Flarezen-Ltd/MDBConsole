@@ -7,6 +7,7 @@ mod config;
 mod db;
 mod error;
 mod firewall;
+mod import;
 mod jobs;
 mod mariadb;
 mod metrics;
@@ -225,6 +226,7 @@ async fn serve(cfg: Config) -> Result<()> {
 
     metrics::spawn_collector(state.db.clone(), state.mariadb.clone());
     update::note_version_change(&state).await;
+    import::file::spawn_cleanup(state.clone());
     alerts::spawn_evaluator(state.clone());
     if cfg.tls {
         tls::spawn_renewal(state.clone());

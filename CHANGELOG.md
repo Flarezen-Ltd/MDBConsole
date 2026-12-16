@@ -16,6 +16,13 @@ Changes that are not released yet go under **Unreleased**.
 ## [1.4.0] - 2026-12-16
 
 ### Added
+- **Import & migrate** page. Bring an existing MySQL 5.7 / 8.x / 8.4 or MariaDB database here in two ways:
+  - **SQL file**: upload a `mysqldump`, `mariadb-dump` or phpMyAdmin export (`.sql`, `.sql.gz`, `.sql.zst`, up to 100 GB). Large files are sent in resumable pieces, scanned first, then imported in the background with live progress and cancel. MySQL 8 collations and version comments are converted for MariaDB, definers are handled, and shell/file/account statements in the file are refused or ignored.
+  - **Remote server**: enter the source host and a read-only account; the panel scans it (databases, sizes, engines, warnings), copies the selected databases with data, views, routines, triggers and events, can copy accounts (native-password ones keep their password) and verifies row counts afterwards. The source is only read.
+- New permission `import.run` (Administrator and DBA roles).
+- Backup files from MariaDB 11.x (`/*M!999999\- sandbox mode */` header) are accepted.
+
+### Added
 - **Your profile** page: set your name, job title, phone and a **profile photo** (cropped and resized in the browser). The top-right corner shows your email until you set a name, then your name and photo; the menu shows name, email and role.
 - Photos also appear in the Team list.
 

@@ -208,6 +208,15 @@ Releases are public, so no token is needed. **Settings → Panel updates** lists
 
 ---
 
+## Import & migrate
+
+**Import & migrate** (permission `import.run`) moves an existing MySQL/MariaDB database onto this server.
+
+- **SQL file**: upload a dump (`.sql`, `.gz`, `.zst`); it is scanned, then imported in the background. Dumps cannot run shell commands, write files, touch the `mysql` schema or create accounts.
+- **Remote server**: give a host and an account with SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES, PROCESS and RELOAD. The source must allow this server's IP. The password is used for the session only. The copy is one-time (stop writes on the source first). Row counts are verified.
+
+On a Galera cluster, large imports are limited by how fast data replicates to the other nodes.
+
 ## Backups and restore
 
 ### How backups work

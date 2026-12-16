@@ -38,6 +38,7 @@ pub const CATALOGUE: &[PermDef] = &[
     p("backups.view", "Backups", "View backups", "Destinations (without secrets), schedules and history.", false),
     p("backups.manage", "Backups", "Manage backups", "Destinations, schedules, running and deleting backups, the recovery key.", true),
     p("restore.run", "Backups", "Restore from backups", "Replace live data with a backup. Needs the recovery key.", true),
+    p("import.run", "Backups", "Import and migrate data", "Load SQL files and copy databases from another server. Runs arbitrary SQL against this server, so give it only to people you trust with the data.", true),
     p("cluster.view", "Replication & Galera", "View replication and cluster status", "", false),
     p("cluster.manage", "Replication & Galera", "Manage replication and clusters", "Pair servers, promote replicas, create or join Galera clusters.", true),
     p("alerts.view", "Alerts", "View alerts", "Active alerts, rules and history.", false),
@@ -126,6 +127,7 @@ pub fn policy(method: &Method, path: &str) -> Policy {
         "/tls" | "/tls/issue" | "/tls/revert" | "/update" | "/update/config" | "/update/seen" | "/update/apply" => Perm(&["system.manage"]),
 
         p if p.starts_with("/team/") || p == "/team" => Perm(&["users.manage"]),
+        p if p.starts_with("/imports") => Perm(&["import.run"]),
 
         // Anything not classified above is for administrators only.
         _ => Perm(&["*"]),
