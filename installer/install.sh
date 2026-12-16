@@ -13,7 +13,8 @@
 set -Eeuo pipefail
 
 REPO="${MDBPANEL_REPO:-Flarezen-Ltd/MDBConsole}"
-VERSION="${MDBPANEL_VERSION:-latest}"
+# NOTE: /etc/os-release defines VERSION too, so the release to install must not be called VERSION.
+REL_VERSION="${MDBPANEL_VERSION:-latest}"
 BIN_PATH="/usr/local/bin/mdbpanel"
 CONF_DIR="/etc/mdbpanel"
 CONF_FILE="$CONF_DIR/config.toml"
@@ -22,10 +23,23 @@ LOG_DIR="/var/log/mdbpanel"
 UNIT_FILE="/etc/systemd/system/mdbpanel.service"
 
 c_reset=$'\e[0m'; c_bold=$'\e[1m'; c_green=$'\e[32m'; c_red=$'\e[31m'; c_cyan=$'\e[36m'; c_yellow=$'\e[33m'
-info()  { echo "${c_cyan}==>${c_reset} $*"; }
-ok()    { echo "${c_green}✔${c_reset} $*"; }
-warn()  { echo "${c_yellow}!${c_reset} $*"; }
-die()   { echo "${c_red}✘ $*${c_reset}" >&2; exit 1; }
+ISSUES_URL="https://github.com/${REPO}/issues/new"
+LOG=/var/log/mdbpanel-install.log
+{ umask 077; : >"$LOG"; } 2>/dev/null || LOG=/tmp/mdbpanel-install.log
+log()   { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG" 2>/dev/null || true; }
+info()  { echo "${c_cyan}==>${c_reset} $*"; log "$*"; }
+ok()    { echo "${c_green}✔${c_reset} $*"; log "OK: $*"; }
+warn()  { echo "${c_yellow}!${c_reset} $*"; log "WARN: $*"; }
+die() {
+  log "FAILED: $*"
+  echo "${c_red}✘ $*${c_reset}" >&2
+  echo >&2
+  echo "  The installer log was saved to: ${c_bold}$LOG${c_reset}" >&2
+  echo "  Please open an issue and attach it (it contains no passwords):" >&2
+  echo "    ${c_bold}$ISSUES_URL${c_reset}" >&2
+  echo "  Useful to include: OS ($(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}")), architecture ($(uname -m)), and the last lines of the log." >&2
+  exit 1
+}
 trap 'die "Installation failed at line $LINENO"' ERR
 
 DOCS_URL="https://mdbconsole.com/docs/"
@@ -63,6 +77,7 @@ run_step() {
     fi
   done
   local rc=0; wait "$pid" || rc=$?
+  { echo "--- $msg (exit $rc) ---"; tail -n 200 "$log"; } >>"$LOG" 2>/dev/null || true
   [[ -t 1 ]] && printf '\r\e[K'
   if [[ $rc -ne 0 ]]; then
     echo "${c_red}  ✘ $msg failed (exit $rc). Last output:${c_reset}" >&2
@@ -99,6 +114,7 @@ case "$(uname -m)" in
 esac
 command -v systemctl >/dev/null || die "systemd is required."
 info "Detected ${PRETTY_NAME} (${ARCH})"
+log "installer for release ${REL_VERSION}, kernel $(uname -r), shell ${BASH_VERSION}"
 
 # ---------------------------------------------------------------- packages
 step "Installing base packages (can take a minute on a fresh server)"
@@ -131,8 +147,8 @@ else
   if [[ -n "${MDBPANEL_TOKEN:-}" ]]; then
     # Private repository: resolve asset ids through the API.
     command -v python3 >/dev/null || die "python3 is required when MDBPANEL_TOKEN is set."
-    if [[ $VERSION == latest ]]; then REL_URL="https://api.github.com/repos/$REPO/releases/latest"
-    else REL_URL="https://api.github.com/repos/$REPO/releases/tags/$VERSION"; fi
+    if [[ $REL_VERSION == latest ]]; then REL_URL="https://api.github.com/repos/$REPO/releases/latest"
+    else REL_URL="https://api.github.com/repos/$REPO/releases/tags/$REL_VERSION"; fi
     info "Fetching release metadata ($REPO)"
     curl -fsSL -H "Authorization: Bearer $MDBPANEL_TOKEN" -H "Accept: application/vnd.github+json" "$REL_URL" -o "$TMP/release.json"
     asset_url() { python3 -c 'import json,sys; n=sys.argv[2]; print(next(a["url"] for a in json.load(open(sys.argv[1]))["assets"] if a["name"]==n))' "$TMP/release.json" "$1"; }
@@ -141,12 +157,12 @@ else
     done
     mv "$TMP/$NAME" "$TMP/mdbpanel"; mv "$TMP/$NAME.sha256" "$TMP/mdbpanel.sha256"
   else
-    if [[ $VERSION == latest ]]; then
+    if [[ $REL_VERSION == latest ]]; then
       URL="https://github.com/$REPO/releases/latest/download/$NAME"
     else
-      URL="https://github.com/$REPO/releases/download/$VERSION/$NAME"
+      URL="https://github.com/$REPO/releases/download/$REL_VERSION/$NAME"
     fi
-    run_step "Downloading MDBConsole ($VERSION, $ARCH)" curl -fsSL "$URL" -o "$TMP/mdbpanel"
+    run_step "Downloading MDBConsole ($REL_VERSION, $ARCH)" curl -fsSL "$URL" -o "$TMP/mdbpanel"
     curl -fsSL "$URL.sha256" -o "$TMP/mdbpanel.sha256"
   fi
   (cd "$TMP" && echo "$(cut -d' ' -f1 mdbpanel.sha256)  mdbpanel" | sha256sum -c --quiet) || die "Checksum mismatch"
