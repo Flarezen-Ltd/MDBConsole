@@ -19,6 +19,7 @@ Changes that are not released yet go under **Unreleased**.
 - **Import & migrate** page. Bring an existing MySQL 5.7 / 8.x / 8.4 or MariaDB database here in two ways:
   - **SQL file**: upload a `mysqldump`, `mariadb-dump` or phpMyAdmin export (`.sql`, `.sql.gz`, `.sql.zst`, up to 100 GB). Large files are sent in resumable pieces, scanned first, then imported in the background with live progress and cancel. MySQL 8 collations and version comments are converted for MariaDB, definers are handled, and shell/file/account statements in the file are refused or ignored.
   - **Remote server**: enter the source host and a read-only account; the panel scans it (databases, sizes, engines, warnings), copies the selected databases with data, views, routines, triggers and events, can copy accounts (native-password ones keep their password) and verifies row counts afterwards. The source is only read.
+- **Files already on the server**: copy a big dump into the inbox folder (`/var/lib/mdbpanel/imports/inbox`) with `scp`/`rsync` and import it from there, with no browser upload. The file is read in place and never deleted.
 - New permission `import.run` (Administrator and DBA roles).
 - Backup files from MariaDB 11.x (`/*M!999999\- sandbox mode */` header) are accepted.
 

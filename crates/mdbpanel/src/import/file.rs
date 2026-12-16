@@ -25,6 +25,57 @@ pub fn imports_dir(st: &AppState) -> PathBuf {
     st.cfg.data_dir.join("imports")
 }
 
+/// Files copied to this folder by hand (scp, rsync, wget) can be imported without uploading them again.
+pub fn inbox_dir(st: &AppState) -> PathBuf {
+    imports_dir(st).join("inbox")
+}
+
+fn is_inbox_path(st: &AppState, path: &str) -> bool {
+    std::path::Path::new(path).starts_with(inbox_dir(st))
+}
+
+pub fn list_inbox(st: &AppState) -> Result<Vec<Value>> {
+    let dir = inbox_dir(st);
+    std::fs::create_dir_all(&dir)?;
+    crate::config::set_mode(&dir, 0o700);
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(&dir)?.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let Ok(md) = std::fs::symlink_metadata(e.path()) else { continue };
+        if !md.is_file() || clean_filename(&name).map(|c| c != name).unwrap_or(true) {
+            continue;
+        }
+        let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+        out.push(json!({ "name": name, "size": md.len(), "modified": mtime }));
+    }
+    out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    Ok(out)
+}
+
+/// Make a file from the inbox folder available as an upload (the file itself is never moved or deleted).
+pub async fn use_inbox(st: &AppState, user_id: i64, name: &str) -> Result<UploadInfo> {
+    if clean_filename(name).map(|c| c != name).unwrap_or(true) {
+        bail!("That is not a valid file name");
+    }
+    let path = inbox_dir(st).join(name);
+    let md = std::fs::symlink_metadata(&path).map_err(|_| anyhow!("The file is not in the inbox folder"))?;
+    if !md.is_file() {
+        bail!("Only regular files in the inbox folder can be used");
+    }
+    let p = path.to_string_lossy().to_string();
+    let existing: Option<String> = sqlx::query_scalar("SELECT id FROM import_uploads WHERE path = ? AND status != 'deleted'").bind(&p).fetch_optional(&st.db).await?;
+    let size = md.len() as i64;
+    if let Some(id) = existing {
+        sqlx::query("UPDATE import_uploads SET size = ?, received = ?, scan = NULL, updated_at = ? WHERE id = ?").bind(size).bind(size).bind(now()).bind(&id).execute(&st.db).await?;
+        return get_upload(st, &id).await;
+    }
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    sqlx::query("INSERT INTO import_uploads(id, user_id, filename, size, received, path, status, created_at, updated_at) VALUES(?,?,?,?,?,?,'ready',?,?)")
+        .bind(&id).bind(user_id).bind(name).bind(size).bind(size).bind(&p).bind(now()).bind(now())
+        .execute(&st.db).await?;
+    get_upload(st, &id).await
+}
+
 // ------------------------------------------------------------ uploads
 
 #[derive(Serialize)]
@@ -154,7 +205,10 @@ pub async fn append_chunk(st: &AppState, id: &str, offset: i64, data: Vec<u8>) -
 pub async fn delete_upload(st: &AppState, id: &str) -> Result<()> {
     let path: Option<String> = sqlx::query_scalar("SELECT path FROM import_uploads WHERE id = ? AND status != 'deleted'").bind(id).fetch_optional(&st.db).await?;
     let path = path.ok_or_else(|| anyhow!("Upload not found"))?;
-    let _ = std::fs::remove_file(path);
+    // a file placed in the inbox by hand is only forgotten, never deleted
+    if !is_inbox_path(st, &path) {
+        let _ = std::fs::remove_file(path);
+    }
     sqlx::query("UPDATE import_uploads SET status = 'deleted', updated_at = ? WHERE id = ?").bind(now()).bind(id).execute(&st.db).await?;
     Ok(())
 }
@@ -164,7 +218,7 @@ pub fn spawn_cleanup(st: AppState) {
     tokio::spawn(async move {
         loop {
             let cutoff = now() - KEEP_DAYS * 86400;
-            let old: Vec<String> = sqlx::query_scalar("SELECT id FROM import_uploads WHERE status != 'deleted' AND updated_at < ?").bind(cutoff).fetch_all(&st.db).await.unwrap_or_default();
+            let old: Vec<String> = sqlx::query_scalar("SELECT id FROM import_uploads WHERE status != 'deleted' AND updated_at < ? AND path NOT LIKE '%/inbox/%'").bind(cutoff).fetch_all(&st.db).await.unwrap_or_default();
             for id in old {
                 let _ = delete_upload(&st, &id).await;
             }

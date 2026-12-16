@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileUp, Loader2, Search, Trash2, Upload } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -57,6 +57,18 @@ export function FileImport({ overview, onStarted }: { overview: ImportOverview; 
   const [batchCommit, setBatchCommit] = useState(true);
   const [writeBinlog, setWriteBinlog] = useState(true);
   const [confirm, setConfirm] = useState("");
+
+  const { data: inbox } = useQuery({ queryKey: ["imports-inbox"], queryFn: () => api.get<{ dir: string; files: { name: string; size: number; modified: number }[] }>("/imports/inbox"), refetchInterval: 15_000 });
+  async function pickServerFile(name: string) {
+    try {
+      const up = await api.post<UploadInfo>("/imports/inbox/use", { name });
+      setUpload(up);
+      refresh();
+      await runScan(up.id);
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  }
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["imports"] });
   const scan: FileScan | null = upload?.scan ?? null;
@@ -188,6 +200,25 @@ export function FileImport({ overview, onStarted }: { overview: ImportOverview; 
             <p className="text-xs text-muted-foreground">
               {formatBytes(sent)} of {formatBytes(upload.size)}
             </p>
+          </div>
+        )}
+        {!upload && inbox && (
+          <div className="space-y-1.5 border-t pt-3">
+            <div className="text-xs font-medium text-muted-foreground">Or use a file already on this server (best for very large dumps)</div>
+            <p className="text-xs text-muted-foreground">
+              Copy it into <code>{inbox.dir}</code> (for example with <code>scp</code> or <code>rsync</code>); it is read in place and never deleted.
+            </p>
+            {inbox.files.length === 0 && <p className="text-xs text-muted-foreground">No files there yet.</p>}
+            {inbox.files.map((f) => (
+              <div key={f.name} className="flex items-center gap-2 rounded-md border px-3 py-2 text-[13px]">
+                <span className="min-w-0 flex-1 truncate">
+                  {f.name} <span className="text-muted-foreground">· {formatBytes(f.size)}</span>
+                </span>
+                <Button size="sm" variant="outline" disabled={scanning} onClick={() => pickServerFile(f.name)}>
+                  Use
+                </Button>
+              </div>
+            ))}
           </div>
         )}
         {resumable.length > 0 && !upload && (

@@ -69,6 +69,8 @@ pub fn router(state: AppState) -> Router {
         .route("/team/roles", get(team::roles).post(team::create_role))
         .route("/team/roles/{id}", post(team::update_role).delete(team::delete_role))
         .route("/imports", get(imports::overview))
+        .route("/imports/inbox", get(imports::inbox))
+        .route("/imports/inbox/use", post(imports::use_inbox))
         .route("/imports/uploads", post(imports::create_upload))
         .route("/imports/uploads/{id}", get(imports::get_upload).delete(imports::delete_upload))
         .route("/imports/uploads/{id}/chunk", post(imports::chunk).layer(axum::extract::DefaultBodyLimit::max(17 * 1024 * 1024)))

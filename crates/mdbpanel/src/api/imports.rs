@@ -51,6 +51,21 @@ pub async fn create_upload(State(st): State<AppState>, u: AuthUser, ClientIp(ip)
     Ok(Json(serde_json::to_value(up).unwrap_or_default()))
 }
 
+pub async fn inbox(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>> {
+    Ok(Json(json!({ "dir": file::inbox_dir(&st).to_string_lossy(), "files": file::list_inbox(&st).map_err(bad)? })))
+}
+
+#[derive(Deserialize)]
+pub struct UseInbox {
+    name: String,
+}
+
+pub async fn use_inbox(State(st): State<AppState>, u: AuthUser, ClientIp(ip): ClientIp, Json(req): Json<UseInbox>) -> ApiResult<Json<Value>> {
+    let up = file::use_inbox(&st, u.id, &req.name).await.map_err(bad)?;
+    audit(&st.db, Some(u.id), Some(&ip.to_string()), "import.inbox_use", Some(&up.filename)).await;
+    Ok(Json(serde_json::to_value(up).unwrap_or_default()))
+}
+
 pub async fn get_upload(State(st): State<AppState>, _u: AuthUser, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     Ok(Json(serde_json::to_value(file::get_upload(&st, &id).await.map_err(|e| ApiError::not_found(e.to_string()))?).unwrap_or_default()))
 }
