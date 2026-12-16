@@ -8,6 +8,8 @@ Changes that are not released yet go under **Unreleased**.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-16
+
 ### Changed
 - Buttons, links, menus, tabs, switches and other clickable controls now show the pointer (hand) cursor; disabled ones show "not allowed".
 
@@ -83,7 +85,8 @@ First release.
 - Restore: scan S3 from a fresh server, point-in-time recovery, single-database restore and full disaster recovery.
 - Security: two-factor authentication (TOTP) with recovery codes, audit log, Let's Encrypt certificates and self-update with checksum verification and rollback.
 
-[Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Flarezen-Ltd/MDBConsole/compare/v1.1.1...v1.2.0
