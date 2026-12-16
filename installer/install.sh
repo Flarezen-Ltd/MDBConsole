@@ -28,6 +28,53 @@ warn()  { echo "${c_yellow}!${c_reset} $*"; }
 die()   { echo "${c_red}✘ $*${c_reset}" >&2; exit 1; }
 trap 'die "Installation failed at line $LINENO"' ERR
 
+DOCS_URL="https://mdbconsole.com/docs/"
+STEP=0; TOTAL=6
+step() { STEP=$((STEP+1)); echo; echo "${c_bold}${c_cyan}[$STEP/$TOTAL]${c_reset} ${c_bold}$*${c_reset}"; }
+
+banner() {
+  echo "${c_green}${c_bold}"
+  cat <<'ART'
+  __  __ ____  ____   ____                      _
+ |  \/  |  _ \| __ ) / ___|___  _ __  ___  ___ | | ___
+ | |\/| | | | |  _ \| |   / _ \| '_ \/ __|/ _ \| |/ _ \
+ | |  | | |_| | |_) | |__| (_) | | | \__ \ (_) | |  __/
+ |_|  |_|____/|____/ \____\___/|_| |_|___/\___/|_|\___|
+ART
+  echo "${c_reset}${c_bold}  MariaDB Management Console${c_reset}   Monitor. Manage. Replicate. Recover."
+  echo "  ${DOCS_URL}"
+}
+
+# Run a slow command with a live spinner, elapsed time and the last line it printed, so a long
+# package install never looks stuck. Output is kept in a log and shown if the command fails.
+run_step() {
+  local msg=$1; shift
+  local log; log="$(mktemp)"
+  local start=$SECONDS pid frames='|/-\' i=0 last=""
+  "$@" >"$log" 2>&1 &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    last="$(tail -n1 "$log" 2>/dev/null | tr -d '\r' | cut -c1-56)"
+    if [[ -t 1 ]]; then
+      printf '\r\e[K  %s %s (%ss)  %s%s%s' "${frames:i%4:1}" "$msg" "$((SECONDS-start))" "$c_yellow" "$last" "$c_reset"
+      i=$((i+1)); sleep 0.2
+    else
+      sleep 5; echo "  ... $msg ($((SECONDS-start))s)"
+    fi
+  done
+  local rc=0; wait "$pid" || rc=$?
+  [[ -t 1 ]] && printf '\r\e[K'
+  if [[ $rc -ne 0 ]]; then
+    echo "${c_red}  ✘ $msg failed (exit $rc). Last output:${c_reset}" >&2
+    tail -n 15 "$log" >&2
+    rm -f "$log"; die "Installation stopped."
+  fi
+  rm -f "$log"
+  ok "$msg ($((SECONDS-start))s)"
+}
+
+banner
+
 [[ $EUID -eq 0 ]] || die "Please run as root (sudo)."
 
 # ---------------------------------------------------------------- OS detection
@@ -54,17 +101,17 @@ command -v systemctl >/dev/null || die "systemd is required."
 info "Detected ${PRETTY_NAME} (${ARCH})"
 
 # ---------------------------------------------------------------- packages
-info "Installing base packages"
+step "Installing base packages (can take a minute on a fresh server)"
 if [[ $FAMILY == debian ]]; then
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq
-  apt-get install -y -qq curl ca-certificates gnupg ufw iproute2 >/dev/null
+  run_step "Refreshing package lists" apt-get update -qq
+  run_step "Installing curl, ufw and friends" apt-get install -y -qq curl ca-certificates gnupg ufw iproute2
 else
-  dnf install -y -q curl ca-certificates firewalld iproute policycoreutils-python-utils >/dev/null
+  run_step "Installing curl, firewalld and friends" dnf install -y curl ca-certificates firewalld iproute policycoreutils-python-utils
 fi
-ok "Base packages installed"
 
 # ---------------------------------------------------------------- binary
+step "Getting MDBConsole"
 if [[ -n "${MDBPANEL_BINARY:-}" ]]; then
   [[ -f "$MDBPANEL_BINARY" ]] || die "MDBPANEL_BINARY not found: $MDBPANEL_BINARY"
   install -m 0755 "$MDBPANEL_BINARY" "$BIN_PATH"
@@ -89,8 +136,7 @@ else
     else
       URL="https://github.com/$REPO/releases/download/$VERSION/$NAME"
     fi
-    info "Downloading $URL"
-    curl -fsSL "$URL" -o "$TMP/mdbpanel"
+    run_step "Downloading MDBConsole ($VERSION, $ARCH)" curl -fsSL "$URL" -o "$TMP/mdbpanel"
     curl -fsSL "$URL.sha256" -o "$TMP/mdbpanel.sha256"
   fi
   (cd "$TMP" && echo "$(cut -d' ' -f1 mdbpanel.sha256)  mdbpanel" | sha256sum -c --quiet) || die "Checksum mismatch"
@@ -115,6 +161,7 @@ else
 fi
 
 # ---------------------------------------------------------------- init
+step "Setting up the panel"
 mkdir -p "$CONF_DIR" "$DATA_DIR" "$LOG_DIR"
 chmod 700 "$CONF_DIR" "$DATA_DIR"
 EMAIL_RE='^[^[:space:]@,;<>"]+@[^[:space:]@,;<>"]+\.[^[:space:]@,;<>"]+$'
@@ -136,6 +183,7 @@ ADMIN_PASS="$(sed -nE 's/.*"password":"([^"]*)".*/\1/p' <<<"$INIT_JSON")"
 ok "Panel initialised"
 
 # ---------------------------------------------------------------- firewall
+step "Configuring the firewall"
 detect_ssh_ports() {
   local p
   p="$(ss -Htlnp 2>/dev/null | awk '/"sshd"/ {n=split($4,a,":"); print a[n]}' | sort -u)"
@@ -163,6 +211,7 @@ fi
 ok "Firewall active"
 
 # ---------------------------------------------------------------- systemd
+step "Starting the service"
 cat >"$UNIT_FILE" <<UNIT
 [Unit]
 Description=MDBConsole - MariaDB Management Console (mdbpanel)
@@ -184,14 +233,20 @@ systemctl daemon-reload
 systemctl enable mdbpanel >/dev/null 2>&1
 systemctl restart mdbpanel
 
-for _ in $(seq 1 30); do
-  curl -fsk "https://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break
-  sleep 1
-done
+wait_healthy() {
+  for _ in $(seq 1 30); do
+    curl -fsk "https://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  echo "Panel did not start. Check: journalctl -u mdbpanel"
+  return 1
+}
+run_step "Waiting for the panel to come up" wait_healthy || true
 curl -fsk "https://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 || die "Panel did not start. Check: journalctl -u mdbpanel"
 ok "mdbpanel service is running"
 
 # ---------------------------------------------------------------- summary
+step "Done"
 PUBLIC_IP="$(curl -fs4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"
 [[ -z $PUBLIC_IP ]] && PUBLIC_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')"
 
@@ -210,7 +265,11 @@ else
   echo "  Login     : existing credentials (reset with: mdbpanel reset-password)"
 fi
 echo "  ──────────────────────────────────────────────"
+echo "  Docs      : ${c_bold}${DOCS_URL}${c_reset}"
+echo "  Lost access?  ${DOCS_URL}cli/#reset-password"
+echo "  Next      : sign in, then open MariaDB Server to install MariaDB."
+echo "  ──────────────────────────────────────────────"
 echo "  Monitor. Manage. Replicate. Recover."
 echo "  The certificate is self-signed; your browser will ask you to accept it."
-echo "  Save these credentials now — the password is not shown again."
+[[ -n $ADMIN_PASS ]] && echo "  Save these credentials now — the password is not shown again."
 echo
