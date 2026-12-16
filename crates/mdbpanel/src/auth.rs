@@ -43,7 +43,7 @@ pub async fn upsert_user(db: &SqlitePool, username: &str, password: &str) -> Res
     let hash = hash_password(password)?;
     sqlx::query(
         "INSERT INTO users(username, password_hash, created_at) VALUES(?, ?, ?)
-         ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash",
+         ON CONFLICT(username) DO UPDATE SET password_hash = excluded.password_hash, disabled = 0, must_change_password = 0",
     )
     .bind(username)
     .bind(hash)
@@ -100,40 +100,71 @@ pub async fn delete_session(db: &SqlitePool, token: &str) -> Result<()> {
 pub struct AuthUser {
     pub id: i64,
     pub username: String,
+    pub full_name: String,
+    pub role_id: i64,
+    pub role: String,
+    /// Permission ids granted by the role ("*" = everything).
+    pub permissions: Vec<String>,
+    /// An administrator set this password; it must be replaced before anything else works.
+    pub must_change_password: bool,
+    /// The role demands two-factor authentication and it is not set up yet.
+    pub two_factor_required: bool,
+    pub totp_enabled: bool,
+}
+
+impl AuthUser {
+    pub fn can(&self, perm: &str) -> bool {
+        crate::perms::has(&self.permissions, perm)
+    }
+
+    /// True while the account must finish securing itself before using the panel.
+    pub fn gated(&self) -> bool {
+        self.must_change_password || self.two_factor_required
+    }
 }
 
 /// Extractor: rejects with 401 unless a valid session cookie is present.
-/// For non-GET/HEAD methods it also enforces the CSRF header.
+/// For non-GET/HEAD methods it also enforces the CSRF header. (The policy middleware has
+/// normally resolved the user already; the extractor then reuses it.)
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let jar = CookieJar::from_headers(&parts.headers);
-        let token = jar
-            .get(SESSION_COOKIE)
-            .map(|c| c.value().to_string())
-            .ok_or_else(ApiError::unauthorized)?;
-
-        if !matches!(parts.method.as_str(), "GET" | "HEAD" | "OPTIONS")
-            && parts.headers.get(CSRF_HEADER).is_none()
-        {
+        if !matches!(parts.method.as_str(), "GET" | "HEAD" | "OPTIONS") && parts.headers.get(CSRF_HEADER).is_none() {
             return Err(ApiError::forbidden("Missing CSRF header"));
         }
-
+        if let Some(u) = parts.extensions.get::<AuthUser>() {
+            return Ok(u.clone());
+        }
+        let jar = CookieJar::from_headers(&parts.headers);
+        let token = jar.get(SESSION_COOKIE).map(|c| c.value().to_string()).ok_or_else(ApiError::unauthorized)?;
         lookup_session(&state.db, &token).await?.ok_or_else(ApiError::unauthorized)
     }
 }
 
-async fn lookup_session(db: &SqlitePool, token: &str) -> Result<Option<AuthUser>> {
-    let row: Option<(i64, String)> = sqlx::query_as(
-        "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ? AND s.expires_at > ?",
+type SessionRow = (i64, String, String, i64, String, String, i64, i64, i64);
+
+pub async fn lookup_session(db: &SqlitePool, token: &str) -> Result<Option<AuthUser>> {
+    let row: Option<SessionRow> = sqlx::query_as(
+        "SELECT u.id, u.username, u.full_name, u.role_id, r.name, r.permissions, u.must_change_password, r.require_2fa, u.totp_enabled
+         FROM sessions s JOIN users u ON u.id = s.user_id JOIN roles r ON r.id = u.role_id
+         WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0",
     )
     .bind(sha256_hex(token))
     .bind(now())
     .fetch_optional(db)
     .await?;
-    Ok(row.map(|(id, username)| AuthUser { id, username }))
+    Ok(row.map(|(id, username, full_name, role_id, role, perms, must_change, require_2fa, totp)| AuthUser {
+        id,
+        username,
+        full_name,
+        role_id,
+        role,
+        permissions: serde_json::from_str(&perms).unwrap_or_default(),
+        must_change_password: must_change != 0,
+        two_factor_required: require_2fa != 0 && totp == 0,
+        totp_enabled: totp != 0,
+    }))
 }
 
 /// Session check without the CSRF requirement — for proxied apps (phpMyAdmin)
@@ -142,6 +173,17 @@ pub async fn session_from_headers(db: &SqlitePool, headers: &axum::http::HeaderM
     let jar = CookieJar::from_headers(headers);
     let token = jar.get(SESSION_COOKIE)?.value().to_string();
     lookup_session(db, &token).await.ok().flatten()
+}
+
+/// Replace a user's password and sign out their sessions, optionally keeping one (the caller's).
+pub async fn set_password(db: &SqlitePool, user_id: i64, password: &str, must_change: bool, keep_token: Option<&str>) -> Result<()> {
+    let hash = hash_password(password)?;
+    sqlx::query("UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?").bind(hash).bind(must_change as i64).bind(user_id).execute(db).await?;
+    match keep_token {
+        Some(t) => sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user_id).bind(sha256_hex(t)).execute(db).await?,
+        None => sqlx::query("DELETE FROM sessions WHERE user_id = ?").bind(user_id).execute(db).await?,
+    };
+    Ok(())
 }
 
 /// Fixed-window login limiter: `max` failed attempts per `window` per IP.

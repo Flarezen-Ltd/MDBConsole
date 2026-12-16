@@ -11,6 +11,7 @@ mod jobs;
 mod mariadb;
 mod metrics;
 mod osinfo;
+mod perms;
 mod pma;
 mod secrets;
 mod state;

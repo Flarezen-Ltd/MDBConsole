@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { KeyRound, Loader2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -14,6 +15,7 @@ export function PasswordCard() {
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  const qc = useQueryClient();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -25,6 +27,7 @@ export function PasswordCard() {
       setCurrent("");
       setNext("");
       setConfirm("");
+      qc.invalidateQueries({ queryKey: ["me"] });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to change password");
     } finally {

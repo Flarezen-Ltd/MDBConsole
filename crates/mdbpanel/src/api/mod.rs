@@ -9,10 +9,12 @@ pub mod jobs;
 pub mod mariadb;
 pub mod metrics;
 pub mod pma;
+pub mod policy;
 pub mod security;
 pub mod tls;
 pub mod update;
 pub mod system;
+pub mod team;
 pub mod users;
 
 use crate::state::AppState;
@@ -58,6 +60,13 @@ pub fn router(state: AppState) -> Router {
         .route("/alerts/channels/{id}", post(alerts::channel_update).delete(alerts::channel_delete))
         .route("/alerts/channels/{id}/test", post(alerts::test_saved))
         .route("/alerts/channels/{id}/test-edit", post(alerts::test_edit))
+        .route("/team/users", get(team::users).post(team::create_user))
+        .route("/team/users/{id}", post(team::update_user).delete(team::delete_user))
+        .route("/team/users/{id}/password", post(team::reset_password))
+        .route("/team/users/{id}/reset-2fa", post(team::reset_2fa))
+        .route("/team/users/{id}/revoke-sessions", post(team::revoke_sessions))
+        .route("/team/roles", get(team::roles).post(team::create_role))
+        .route("/team/roles/{id}", post(team::update_role).delete(team::delete_role))
         .route("/audit", get(security::audit_list))
         .route("/tls", get(tls::status))
         .route("/tls/issue", post(tls::issue))
@@ -134,7 +143,8 @@ pub fn router(state: AppState) -> Router {
         .route("/restore/catalog", post(backups::restore_catalog))
         .route("/restore/start", post(backups::restore_start))
         .route("/metrics", get(metrics::history))
-        .route("/metrics/latest", get(metrics::latest));
+        .route("/metrics/latest", get(metrics::latest))
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), policy::enforce));
 
     Router::new()
         .nest("/api", api)

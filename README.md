@@ -28,6 +28,7 @@ It ships as a single static Rust binary with the web UI embedded. There is nothi
 | **Alerts** | Email, webhook (Slack/Discord/JSON) and Telegram notifications for failed or overdue backups, MariaDB down, disk, replication, Galera, certificates and sign-in abuse |
 | **Backups** | Multiple S3 destinations, full physical or logical backups on your own cron schedules, incremental binlog backups, retention, verify |
 | **Restore** | Scan S3 from a brand-new server, pick a point in time, restore one database or the whole server |
+| **Team & roles** | Multiple people with built-in roles (Administrator, DBA, Developer, Backup operator, Read-only) or your own, enforced on every request, with optional required 2FA per role |
 | **Security** | Argon2 passwords, two-factor authentication (TOTP), audit log, trusted HTTPS via Let's Encrypt |
 | **Updates** | One-click self-update from GitHub Releases with checksum verification and rollback |
 
@@ -103,7 +104,7 @@ mdbpanel info                    # show the configuration (port, data dir)
 Run these on the server:
 
 ```bash
-mdbpanel reset-password                      # new random password for "admin"
+mdbpanel reset-password                      # new random password for "admin" (also re-enables the account)
 mdbpanel reset-password --password 'Your-new-long-password'
 mdbpanel disable-2fa --username admin        # lost your phone and recovery codes
 ```
@@ -162,6 +163,27 @@ Add and remove allow/deny rules from **Firewall**. The panel refuses changes tha
 - A problem must last about a minute before it is reported, and you get a **Resolved** message when it clears. Ongoing problems repeat every few hours (configurable). A failing job notifies at most once per hour per kind of job.
 - **Mute** notifications for 1, 8 or 24 hours during planned maintenance; alerts are still recorded in the history.
 - Alerts are sent by the server itself, so they cannot report that the whole server (or the panel) is down. For that, add an external uptime check on the panel port.
+
+### Team and roles
+
+**Team & roles** (Administrators, and anyone whose role has *Manage team and roles*).
+
+- **People:** add accounts with a username, name, email and a role. Leave the password empty to generate a temporary one; it is shown once, and the person must choose their own at first sign-in. You can edit, disable, delete, reset a password, reset 2FA, or sign someone out everywhere.
+- **Roles:** a role is a list of permissions (view and manage for each area, plus *Open phpMyAdmin*, *Restore*, *Manage HTTPS and updates*, *Manage team and roles*). Built-in roles:
+
+| Role | For | Can |
+|---|---|---|
+| Administrator | owners | everything |
+| DBA | running the databases | server, config, databases, DB users, phpMyAdmin, backups, restore, replication/Galera, alerts; sees the firewall and audit log |
+| Developer | application teams | create and change databases, see monitoring, config and DB users |
+| Backup operator | backup duty | manage backup destinations, schedules and runs; cannot restore |
+| Read-only | auditors, support | look at everything operational, change nothing |
+
+  Create **custom roles** by ticking exactly the permissions you want. A role can **require two-factor authentication**: its members must set it up before they can use anything else.
+- **Enforced on the server**, not just hidden in the menu: every API request is checked against the role, and anything not explicitly allowed is for administrators only.
+- **Safety rules:** at least one active administrator always remains; you can't delete, disable or change the role of your own account; nobody can give someone a role with more access than they have themselves; disabling a person or changing a role signs them out immediately.
+- *Open phpMyAdmin* signs in with full administrator rights on the database server, so only give it to people you would trust with that.
+- Every change is recorded in the **Audit log**. If the last administrator is locked out, run `mdbpanel reset-password` on the server: it also re-enables the account.
 
 ### Audit log
 

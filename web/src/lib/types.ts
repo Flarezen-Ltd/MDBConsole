@@ -1,6 +1,14 @@
 export interface Me {
   id: number;
   username: string;
+  full_name: string;
+  role_id: number;
+  role: string;
+  /** Permission ids granted by the role; "*" means everything. */
+  permissions: string[];
+  must_change_password: boolean;
+  two_factor_required: boolean;
+  totp_enabled: boolean;
 }
 
 export interface OsInfo {

@@ -82,7 +82,10 @@ export function TwoFaCard() {
     setCode("");
     setSetup(null);
   };
-  const refresh = () => qc.invalidateQueries({ queryKey: ["2fa"] });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["2fa"] });
+    qc.invalidateQueries({ queryKey: ["me"] });
+  };
 
   const start = useMutation({
     mutationFn: () => api.post<Setup>("/auth/2fa/setup", { password }),

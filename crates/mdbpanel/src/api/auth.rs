@@ -33,7 +33,7 @@ pub async fn login(
     if let Some(secs) = st.limiter.blocked(ip) {
         return Err(ApiError::too_many(format!("Too many failed attempts. Try again in {secs} seconds.")));
     }
-    let row: Option<(i64, String)> = sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ?")
+    let row: Option<(i64, String)> = sqlx::query_as("SELECT id, password_hash FROM users WHERE lower(username) = lower(?) AND disabled = 0")
         .bind(req.username.trim())
         .fetch_optional(&st.db)
         .await?;
@@ -148,6 +148,7 @@ pub async fn change_password(
     State(st): State<AppState>,
     ClientIp(ip): ClientIp,
     u: AuthUser,
+    jar: CookieJar,
     Json(req): Json<ChangePasswordReq>,
 ) -> ApiResult<Json<Value>> {
     if req.new.len() < 10 {
@@ -160,7 +161,12 @@ pub async fn change_password(
     if !auth::verify_password(&req.current, &hash) {
         return Err(ApiError::bad_request("Current password is incorrect"));
     }
-    auth::upsert_user(&st.db, &u.username, &req.new).await?;
+    if auth::verify_password(&req.new, &hash) {
+        return Err(ApiError::bad_request("Choose a password different from the current one"));
+    }
+    // Keep this session; every other session of the account is signed out.
+    let token = jar.get(SESSION_COOKIE).map(|c| c.value().to_string());
+    auth::set_password(&st.db, u.id, &req.new, false, token.as_deref()).await?;
     audit(&st.db, Some(u.id), Some(&ip.to_string()), "auth.password_changed", None).await;
     Ok(Json(json!({ "ok": true })))
 }

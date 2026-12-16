@@ -74,8 +74,11 @@ pub async fn handler(State(st): State<AppState>, req: Request) -> Response {
     let (parts, body) = req.into_parts();
     let is_get = parts.method == axum::http::Method::GET;
 
-    if session_from_headers(&st.db, &parts.headers).await.is_none() {
-        return if is_get { Redirect::to("/login").into_response() } else { StatusCode::UNAUTHORIZED.into_response() };
+    match session_from_headers(&st.db, &parts.headers).await {
+        None => return if is_get { Redirect::to("/login").into_response() } else { StatusCode::UNAUTHORIZED.into_response() },
+        // phpMyAdmin runs with full administrator rights on the database, so it needs its own permission.
+        Some(u) if u.gated() || !u.can("phpmyadmin.use") => return (StatusCode::FORBIDDEN, "Your role is not allowed to use phpMyAdmin.").into_response(),
+        Some(_) => {}
     }
     let Some(target) = st.pma.target().await else {
         return if is_get { Redirect::to("/phpmyadmin").into_response() } else { StatusCode::NOT_FOUND.into_response() };

@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { ChevronRight, LogOut, Menu, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { Me, SystemInfo } from "@/lib/types";
+import { useMe } from "@/hooks/use-me";
+import { AccountGate, NoAccess } from "./account-gate";
 import { NAV, isActive } from "./nav";
 import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -24,9 +27,12 @@ import {
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { can } = useMe();
+  // Only what this role may open; empty groups disappear.
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => can(i.perm)) })).filter((g) => g.items.length > 0);
   return (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-      {NAV.map((group) => (
+      {groups.map((group) => (
         <div key={group.label}>
           <p className="mb-1.5 px-2.5 text-[11px] font-medium tracking-wide text-muted-foreground/70 uppercase">
             {group.label}
@@ -61,10 +67,12 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function ServerFooter() {
+  const { can } = useMe();
   const { data: sys } = useQuery({
     queryKey: ["system-info"],
     queryFn: () => api.get<SystemInfo>("/system/info"),
     refetchInterval: 10_000,
+    enabled: can("monitoring.view"),
   });
   return (
     <div className="border-t p-3">
@@ -139,7 +147,12 @@ function UserMenu({ me }: { me?: Me }) {
         }
       />
       <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Signed in as {me?.username}</DropdownMenuLabel>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="text-xs text-muted-foreground">
+            Signed in as {me?.username}
+            {me?.role && <span className="mt-0.5 block font-normal">{me.role}</span>}
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => router.push("/settings")}>
           <Settings /> Account settings
@@ -155,13 +168,18 @@ function UserMenu({ me }: { me?: Me }) {
 export function PanelShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { data: me, isError } = useQuery({
-    queryKey: ["me"],
-    queryFn: () => api.get<Me>("/auth/me"),
-    staleTime: 60_000,
-  });
+  const router = useRouter();
+  const { me, can, isError } = useMe();
   const group = NAV.find((g) => g.items.some((i) => isActive(pathname, i.href)));
   const current = group?.items.find((i) => isActive(pathname, i.href));
+  const gated = !!me && (me.must_change_password || me.two_factor_required);
+  const allowed = !current || can(current.perm);
+
+  // A role without the dashboard lands on the first page it can open instead.
+  const home = me ? NAV.flatMap((g) => g.items).find((i) => can(i.perm)) : undefined;
+  useEffect(() => {
+    if (me && !gated && !allowed && pathname === "/" && home) router.replace(home.href);
+  }, [me, gated, allowed, pathname, home, router]);
 
   if (isError) return null; // api() already redirected to /login
 
@@ -194,7 +212,9 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
             <UserMenu me={me} />
           </div>
         </header>
-        <main className="px-4 py-5 sm:px-6 lg:px-8 lg:py-6">{children}</main>
+        <main className="px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+          {!me ? null : gated ? <AccountGate me={me} /> : allowed ? children : <NoAccess role={me.role} />}
+        </main>
       </div>
     </div>
   );
